@@ -7,6 +7,8 @@
 #include <atomic>
 #include <deque>
 #include <memory>
+#include <set>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -14,6 +16,7 @@
 #include "include/cef_client.h"
 #include "include/cef_parser.h"
 #include "storage.h"
+#include "preferences.h"
 
 namespace blood {
 using Text = std::wstring;
@@ -23,12 +26,12 @@ constexpr UINT kCommand = WM_APP + 1;
 constexpr UINT kClosed = WM_APP + 2;
 constexpr UINT kNewPage = WM_APP + 3;
 constexpr UINT kFinalize = WM_APP + 4;
+constexpr UINT kDataCleared = WM_APP + 5;
 constexpr UINT kPulse = 101, kSave = 102, kNotice = 103, kDrain = 104, kPrepare = 105;
 constexpr int kMaxTabs = 500;
 constexpr int kSpare = -1;
-constexpr std::array kWorkspaces{L"Personal", L"Focus", L"Research"};
-constexpr int kLastWorkspace = static_cast<int>(kWorkspaces.size()) - 1;
-enum class TabChoice : uint32_t { Next, Previous, AfterClose, FirstInWorkspace };
+constexpr int kLastWorkspace = static_cast<int>(Pref::Workspace2) - static_cast<int>(Pref::Workspace0);
+enum class TabChoice : uint32_t { Next, Previous, AfterClose, FirstInWorkspace, PreviousAfterClose };
 
 struct Launch {
   std::filesystem::path profile;
@@ -62,7 +65,6 @@ enum class Action {
   SelectRow,
   DeleteRow,
   ClearHistory,
-  ClearData,
   Back,
   Forward,
   Reload,
@@ -87,11 +89,7 @@ enum class Action {
   Escape,
   Sleep,
   WakeAll,
-  ToggleSleep,
-  ToggleRestore,
   ToggleBlock,
-  CycleEngine,
-  ToggleTheme,
   SwitchLayout,
   QuickLink,
   EditQuickLink,
@@ -104,9 +102,23 @@ enum class Action {
   CancelDownload,
   OpenFolder,
   Retry,
-  ScrollUp,
-  ScrollDown,
-  ToggleArtwork
+  ScrollTabs,
+  ScrollPanel,
+  ScrollSettings,
+  ShowFavorites,
+  FavoriteLink,
+  ToggleGroup,
+  NameGroup,
+  JoinGroup,
+  Ungroup,
+  MoveEarlier,
+  MoveLater,
+  SetSection,
+  SetPreference,
+  SelectTheme,
+  SelectAccent,
+  ResizeRail,
+  ResizeSplit
 };
 
 struct Shield {
@@ -132,7 +144,8 @@ struct Tab {
   Web web;
   CefRefPtr<CefRegistration> observer;
   std::shared_ptr<SiteIcon> icon;
-  double progress = 0;
+  double progress = 0, defaultZoom = 0;
+  bool zoomApplied = false, keepAwake = false;
   // CEF's loading state includes child frames. The toolbar follows main-frame navigation.
   bool creating = false, loading = false, navigating = false, committed = false;
   bool back = false, forward = false;
@@ -163,6 +176,14 @@ struct Row {
   Text url;
 };
 
+struct AddressMatches {
+  HWND list = nullptr;
+  std::vector<Row> results;
+  std::vector<Link> bookmarks, history;
+  int selected = -1, hovered = -1;
+  bool cached = false;
+};
+
 struct Hit {
   RECT rect;
   Action action;
@@ -170,11 +191,56 @@ struct Hit {
   Text tip;
 };
 
+// Negative row IDs represent a group heading. Zero never identifies a tab.
+struct TabStrip {
+  std::vector<int> pins, rows;
+  std::set<std::pair<int, Text>> folded;
+  int rowHeight = 38, start = 0, label = 0, tileColumns = 4;
+  bool compact = false, narrow = false, expandNarrow = false;
+  int maxWidth = 400;
+};
+
+struct Toolbar {
+  int start = 0, end = 0, favoriteY = 0;
+  bool home = false, favorites = false;
+  std::vector<Action> tools;
+};
+
+struct SettingsView {
+  Group group = Group::Appearance;
+  std::vector<Pref> items;
+  int left = 0, x = 0, width = 0, offset = 0, selected = 0;
+  int top = 0, navTop = 0, navStep = 0, contentHeight = 0;
+  Text query;
+  bool keyboard = false, nav = false;
+};
+
+int ItemHeight(Pref id, int width);
+
+struct ScrollTrack {
+  int x, top, height, total, visible;
+  int& offset;
+  int Thumb() const;
+  int Position() const;
+};
+
+inline bool IsTrack(Action action) {
+  return action == Action::ScrollTabs || action == Action::ScrollPanel || action == Action::ScrollSettings;
+}
+
+struct Drag {
+  Action kind = Action::None;
+  int id = 0, value = 0;
+  POINT origin{};
+  bool moved = false;
+};
+
 struct Canvas;
+struct Controls;
 struct CanvasDeleter {
   void operator()(Canvas*) const;
 };
-Text Resolve(const Text& input, int engine);
+Text Resolve(const Text& input, int engine, bool shortcuts = true);
 bool WebUrl(const Text& url);
 Text Host(const Text& url);
 Text Origin(const Text& url);
@@ -198,23 +264,28 @@ class Browser {
   void LayoutPage(Tab& tab);
   void Notify(const Text& msg);
   void ShowStatus(const Text& message);
-  bool Foreground(int id) const { return active_ == id && !shuttingDown_ && !IsIconic(window_); }
+  bool Foreground(int id) const {
+    return active_ == id && panel_ != Panel::Settings && !shuttingDown_ && !IsIconic(window_);
+  }
   void SaveSoon();
   void Schedule(Action action, int param = 0);
   void QueueURL(const Text& url, bool background);
   Tab* Get(int id);
   Tab* Active() { return Get(active_); }
-  bool Visible(int id) const { return active_ == id || split_ == id; }
+  bool Visible(int id) const { return panel_ != Panel::Settings && (active_ == id || split_ == id); }
   bool Keys(int key, bool ctrl, bool shift, bool alt);
   void Loaded(int id);
   void AddressChanged(int id, const Text& url);
   void TitleChanged(int id, const Text& title);
   void Focused(int id);
   void FullscreenChanged(int id, bool on);
-  void UpdateDownload(int id, CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback> callback);
+  void UpdateDownload(int id, CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback> callback,
+                      const Text& savedPath = {});
   void Closed(int id);
   void CancelExit(int id);
   HWND window() const { return window_; }
+  const Preferences& prefs() const { return prefs_; }
+  void ShowDownloads();
   std::shared_ptr<Shield> shield = std::make_shared<Shield>();
   void MediaResult(int id, bool safe);
   bool Typing() const { return editing_ || finding_ || panel_ != Panel::None; }
@@ -225,16 +296,55 @@ class Browser {
   static LRESULT CALLBACK EditProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
   LRESULT Message(UINT msg, WPARAM wp, LPARAM lp);
   void Paint(HDC print = nullptr);
+  void PaintHome(Controls& u);
+  void RefreshPagePreferences();
+  void ResetPageZoom(Tab& tab);
+  void ApplyPreferences(bool initial, bool pageChanges);
+  void UpdateSystemTheme();
+  bool Change(Pref id, int number);
+  bool SavePreferences(const PreferenceBatch& changes);
+  void PaintToolbar(Controls& u);
+  void PaintTabs(Controls& u);
+  void PaintSettings(Controls& u);
+  void LayoutSettings();
+  void SettingsRows();
+  void SelectSetting(Pref id, int step = 0);
+  void SettingsSection(Group section);
+  bool SettingsKey(int key, bool ctrl, bool shift);
+  void RevealSetting();
+  void ClearWebData(Pref id);
+  void EditPreference(Pref id);
+  void ResetPreferences(bool appearance);
+  void ShowShortcuts();
+  void LayoutStrip();
+  void LayoutToolbar();
+  int Divider() const;
+  void MoveTab(int id, int target, bool after);
+  void GroupTab(int id, const Text& group);
+  void NameGroup(int id);
+  void EditText(const Text& title, const Text& label, const Text& initial, int length,
+                const std::function<Text(const Text&)>& submit);
+  static LRESULT CALLBACK SuggestionProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
+  void UpdateSuggestions();
+  void PlaceSuggestions();
+  void DismissSuggestions();
+  void ChooseSuggestion(int index);
+  bool SuggestionKey(int key);
+  bool DragMove(POINT pt, bool finish);
+  Text WorkspaceName(int index) const;
+  Text Binding(Action cmd) const;
   void Menu(Action action, int id = 0);
   void SetPanel(Panel mode);
   void BuildRows();
   void OpenRow(int index);
   void SelectAction(Action action, int param = 0);
-  void SettingsChanged();
   void EditAddress(bool focus = false);
   void SetFind(bool show);
   void Find(bool forward);
   void Scroll(int delta);
+  ScrollTrack Track(Action action);
+  void PaintTrack(Controls& u, Action action);
+  void DragTrack(int y);
   void FocusPage();
   void ResizeFonts();
   void Tooltip(bool show);
@@ -270,16 +380,24 @@ class Browser {
   int Px(int dip) const { return MulDiv(dip, dpi_, 96); }
   int Dip(int px) const { return MulDiv(px, 96, dpi_); }
   const Hit* HitTest(POINT p) const;
-  Text EngineName() const;
 
   Storage store_;
+  Preferences prefs_;
+  int appliedZoom_ = 100;
+  int systemDpi_ = 96;
+  bool reducedMotion_ = false;
+  SettingsView settings_;
+  TabStrip strip_;
+  Toolbar toolbar_;
+  Drag drag_;
+  AddressMatches matches_;
   HWND window_ = nullptr, address_ = nullptr, search_ = nullptr, filter_ = nullptr, find_ = nullptr;
   HWND tooltip_ = nullptr, status_ = nullptr;
   Text tooltipText_;
   HFONT font_ = nullptr, searchFont_ = nullptr;
   HBRUSH editBrush_ = nullptr, searchBrush_ = nullptr;
   int width_ = 1280, height_ = 800, dpi_ = 96;
-  bool horizontal_ = false, dark_ = true, artwork_ = true;
+  bool horizontal_ = false, dark_ = true;
   bool restoring_ = true, sessionReadable_ = true, fullscreen_ = false, finding_ = false;
   bool shuttingDown_ = false, dirty_ = false, changingEdit_ = false, editing_ = false;
   bool tabBookmarked_ = false, firstPage_ = true;
@@ -304,7 +422,7 @@ class Browser {
   std::deque<std::pair<Text, bool>> queued_;
   std::vector<Row> rows_;
   std::vector<Hit> hits_;
-  std::unique_ptr<Canvas, CanvasDeleter> canvas_;
+  std::unique_ptr<Canvas, CanvasDeleter> canvas_, matchCanvas_;
 };
 
 CefRefPtr<CefClient> MakeClient(Browser& owner, std::shared_ptr<int> key);

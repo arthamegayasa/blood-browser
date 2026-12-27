@@ -6,6 +6,24 @@ priv fn belongs(host: str, domain: str) -> bool {
         host.byte(host.len() - domain.len() - 1) == '.'
 }
 
+priv fn sleep_exception(host: str, hosts: str) -> bool {
+    for domain in hosts.split(",") {
+        if !domain.is_empty() && belongs(host, domain) { return true }
+    }
+    false
+}
+
+// The host supplies a canonical Chromium host and validated ASCII exceptions.
+// If decoding fails, retain the live document rather than risk freezing it.
+@export("bb_keep_awake")
+pub fn keep_awake(host: [u8], hosts: [u8]) -> bool {
+    if hosts.len() == 0 { return false }
+    if host.len() > 255 || hosts.len() > 2048 { return true }
+    let site = std.text.from_utf8_slice(host) ?? ""
+    let domains = std.text.from_utf8_slice(hosts) ?? ""
+    site.is_empty() || domains.is_empty() || sleep_exception(site, domains)
+}
+
 priv fn tracker(host: str, source: str) -> bool {
     if source.is_empty() { return false }
     for domain in ["doubleclick.net", "google-analytics.com", "googlesyndication.com",
@@ -26,9 +44,11 @@ pub fn block(host: [u8], source: [u8]) -> bool {
 
 // Eligibility only. The host must also receive an explicit Yes and recheck
 // that the same top-level origin is still active before granting anything.
-// Flags: foreground (1), main frame (2), same origin (4), clean HTTPS (8).
+// Flags: foreground (1), main frame (2), same origin (4), clean HTTPS (8),
+// blocked microphone (16), blocked camera (32).
 // CEF device microphone = 1, camera = 2. Reject screen capture and unknowns.
 @export("bb_media_prompt")
 pub fn media_prompt(requested: u32, context: u32) -> bool {
-    context == 15 && requested >= 1 && requested <= 3
+    context <= 63 && (context & 15) == 15 && requested >= 1 && requested <= 3 &&
+        ((context >> 4) & requested) == 0
 }

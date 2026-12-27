@@ -7,6 +7,8 @@
 
 namespace blood {
 namespace {
+constexpr char kWriteSetting[] = "INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)";
+
 struct StorageError {
   std::wstring message;
 };
@@ -64,6 +66,11 @@ class Statement {
   void Write() {
     if (sqlite3_step(stmt_) != SQLITE_DONE || sqlite3_reset(stmt_) != SQLITE_OK) Fail(db_);
   }
+  void WritePair(const std::wstring& key, const std::wstring& value) {
+    Bind(1, key);
+    Bind(2, value);
+    Write();
+  }
   int Number(int index) const { return sqlite3_column_int(stmt_, index); }
   std::wstring Text(int index) const {
     const auto* text = static_cast<const wchar_t*>(sqlite3_column_text16(stmt_, index));
@@ -79,9 +86,7 @@ class Statement {
 void WriteLink(sqlite3* db, const char* sql, const Link& link) {
   if (link.url.empty()) throw StorageError{L"URL required"};
   Statement statement(db, sql);
-  statement.Bind(1, link.url);
-  statement.Bind(2, link.title);
-  statement.Write();
+  statement.WritePair(link.url, link.title);
 }
 
 std::vector<Link> ReadLinks(sqlite3* db, const char* sql, int limit) {
@@ -140,6 +145,11 @@ bool Storage::Open(const std::filesystem::path& profile_dir) noexcept {
          "slot INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL,"
          "pinned INTEGER NOT NULL, workspace INTEGER NOT NULL CHECK(workspace >= 0),"
          "active INTEGER NOT NULL);"
+         // Keep the six-column session format. The 0.1 browser replaces the
+         // whole session with DELETE + INSERT and does not enable foreign keys.
+         "CREATE TABLE IF NOT EXISTS session_groups(slot INTEGER PRIMARY KEY, name TEXT NOT NULL);"
+         "CREATE TRIGGER IF NOT EXISTS forget_tab_group AFTER DELETE ON session BEGIN"
+         " DELETE FROM session_groups WHERE slot=OLD.slot; END;"
          "CREATE TABLE IF NOT EXISTS bookmarks(url TEXT UNIQUE NOT NULL, title TEXT NOT NULL);"
          "CREATE TABLE IF NOT EXISTS history(url TEXT UNIQUE NOT NULL, title TEXT NOT NULL);"
          "CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);"
@@ -165,6 +175,7 @@ bool Storage::SaveSession(const Session& session) noexcept {
     Statement insert(db_,
                      "INSERT INTO session(slot,url,title,pinned,workspace,active)"
                      " VALUES(?,?,?,?,?,?)");
+    Statement group(db_, "INSERT INTO session_groups(slot,name) VALUES(?,?)");
     int slot = 0;
     for (const auto& tab : session.tabs) {
       insert.Bind(1, slot);
@@ -174,6 +185,11 @@ bool Storage::SaveSession(const Session& session) noexcept {
       insert.Bind(5, tab.workspace);
       insert.Bind(6, slot == session.active);
       insert.Write();
+      if (!tab.group.empty()) {
+        group.Bind(1, slot);
+        group.Bind(2, tab.group);
+        group.Write();
+      }
       ++slot;
     }
     tx.Commit();
@@ -185,10 +201,13 @@ Session Storage::LoadSession() noexcept {
   return Try([&] {
     if (!db_) Fail(nullptr);
     Session session;
-    Statement query(db_, "SELECT url,title,pinned,workspace,active FROM session ORDER BY slot");
+    Statement query(db_,
+                    "SELECT url,title,pinned,workspace,active,COALESCE(name,'') "
+                    "FROM session LEFT JOIN session_groups USING(slot) ORDER BY slot");
     while (query.Row()) {
       if (query.Number(4)) session.active = static_cast<int>(session.tabs.size());
-      session.tabs.push_back({query.Text(0), query.Text(1), query.Number(2) != 0, query.Number(3)});
+      session.tabs.push_back(
+          {query.Text(0), query.Text(1), query.Number(2) != 0, query.Number(3), query.Text(5)});
     }
     return session;
   });
@@ -252,11 +271,30 @@ bool Storage::ClearHistory() noexcept {
 bool Storage::SetSetting(const std::wstring& key, const std::wstring& value) noexcept {
   return Try([&] {
     if (!db_) Fail(nullptr);
-    Statement insert(db_, "INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)");
-    insert.Bind(1, key);
-    insert.Bind(2, value);
-    insert.Write();
+    Statement insert(db_, kWriteSetting);
+    insert.WritePair(key, value);
     return true;
+  });
+}
+
+bool Storage::SetSettings(const std::vector<std::pair<std::wstring, std::wstring>>& values) noexcept {
+  return Try([&] {
+    if (!db_) Fail(nullptr);
+    Transaction tx(db_);
+    Statement insert(db_, kWriteSetting);
+    for (const auto& [key, value] : values) insert.WritePair(key, value);
+    tx.Commit();
+    return true;
+  });
+}
+
+std::map<std::wstring, std::wstring> Storage::Settings() noexcept {
+  return Try([&] {
+    if (!db_) Fail(nullptr);
+    std::map<std::wstring, std::wstring> result;
+    Statement query(db_, "SELECT key,value FROM settings");
+    while (query.Row()) result.emplace(query.Text(0), query.Text(1));
+    return result;
   });
 }
 

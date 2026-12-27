@@ -7,8 +7,10 @@ namespace {
 auto Bytes(const std::string& s) { return reinterpret_cast<const uint8_t*>(s.data()); }
 }  // namespace
 
-Text Resolve(const Text& input, int engine) {
-  const auto utf8 = CefString(input).ToString();
+Text Resolve(const Text& input, int engine, bool shortcuts) {
+  const auto first = input.find_first_not_of(L" \t\n\r");
+  const bool literal = !shortcuts && first != Text::npos && input[first] == L'!';
+  const auto utf8 = CefString(literal ? L"?" + input : input).ToString();
   std::array<uint8_t, 3 * 8192 + 128> out;
   auto count = bb_resolve(Bytes(utf8), utf8.size(), engine, out.data(), out.size());
   if (blood_last_trap_code() || count == 0 || count > out.size()) return {};

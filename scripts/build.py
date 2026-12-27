@@ -118,6 +118,13 @@ def tests():
     run(LLVM / "lld-link.exe", "storage.obj", "storage_tests.obj", "winsqlite3.lib",
         "kernel32.lib", "/out:storage_tests.exe", "/subsystem:console", cwd=folder)
     run(folder / "storage_tests.exe", folder, cwd=folder)
+    run(LLVM / "clang-cl.exe", *FLAGS, "/W4", "/WX", ROOT / "tests/preference_tests.cpp", cwd=folder)
+    run(LLVM / "lld-link.exe", "preference_tests.obj", OUT / "storage.obj", OUT / "preferences.obj",
+        OUT / "catalog.obj", OUT / "navigation.obj", OUT / "pulse.lib", OUT / "cef_wrapper.lib",
+        CEF / "Release/libcef.lib", "winsqlite3.lib", "kernel32.lib", "user32.lib",
+        "/out:preference_tests.exe", "/subsystem:console", cwd=folder)
+    run(folder / "preference_tests.exe", folder, cwd=folder,
+        env={**os.environ, "PATH": str(APP) + os.pathsep + os.environ["PATH"]})
     for file in sorted((ROOT / "tests").glob("*.py")):
         print("Testing", file.name, flush=True)
         run(sys.executable, "-B", file, "-v")

@@ -2,6 +2,7 @@
 
 #include <shellapi.h>
 #include <shlobj.h>
+#include <winsqlite/winsqlite3.h>
 
 #include "include/cef_sandbox_win.h"
 #include "profile.h"
@@ -87,6 +88,26 @@ class App final : public CefApp, public CefBrowserProcessHandler {
   IMPLEMENT_REFCOUNTING(App);
 };
 
+// Chromium reads the profile language during initialization. A second launch
+// must not create a database or run migrations while forwarding its URLs.
+const char* WebLanguages(const std::filesystem::path& profile) {
+  auto file = (profile / L"browser.sqlite3").u8string();
+  sqlite3* db = nullptr;
+  int language = 0;
+  if (sqlite3_open_v2(reinterpret_cast<const char*>(file.c_str()), &db, SQLITE_OPEN_READONLY, nullptr) ==
+      SQLITE_OK) {
+    sqlite3_stmt* query = nullptr;
+    constexpr auto sql = "SELECT value FROM settings WHERE key='language' AND value IN ('1','2')";
+    if (sqlite3_prepare_v2(db, sql, -1, &query, nullptr) == SQLITE_OK && sqlite3_step(query) == SQLITE_ROW)
+      language = sqlite3_column_int(query, 0);
+    sqlite3_finalize(query);
+  }
+  if (db) sqlite3_close_v2(db);
+  if (language == 1) return "id-ID,id,en-US,en";
+  if (language == 2) return "en-GB,en";
+  return "en-US,en";
+}
+
 int Run(HINSTANCE instance, void* sandbox, Launch options) {
   options.profile = LocalProfile(options.profile);
   if (options.profile.empty()) return 2;
@@ -98,6 +119,7 @@ int Run(HINSTANCE instance, void* sandbox, Launch options) {
   settings.command_line_args_disabled = true;
   settings.log_severity = LOGSEVERITY_ERROR;
   CefString(&settings.locale) = "en-US";
+  CefString(&settings.accept_language_list) = WebLanguages(options.profile);
   CefString(&settings.root_cache_path) = options.profile.wstring();
   CefString(&settings.cache_path) = (options.profile / L"Web").wstring();
   CefString(&settings.log_file) = (options.profile / L"engine.log").wstring();

@@ -40,8 +40,8 @@ def click(app, x, y, middle=False):
 
 def enter(app, control, text):
     edit = win32gui.GetDlgItem(app.window, control)
-    if not win32gui.IsWindowVisible(edit):
-        raise AssertionError(f"Edit control {control} is hidden")
+    # A restored title can be visible just before the associated control is shown.
+    until(lambda: win32gui.IsWindowVisible(edit), timeout=2, message=f"Edit control {control} is hidden")
     win32gui.SendMessage(edit, win32con.WM_SETTEXT, 0, text)
     win32gui.PostMessage(edit, win32con.WM_KEYDOWN, win32con.VK_RETURN, 0)
 
@@ -91,11 +91,11 @@ class DesktopTests(unittest.TestCase):
                 enter(app, 11, pages.urls[0])
                 wait_title(app, "Workspace 0")
                 self.assertEqual(text(app), pages.urls[0])
-                click(app, 65, 130)
+                click(app, 65, 114)
                 wait_title(app, "New tab")
                 enter(app, 10, pages.urls[1])
                 wait_title(app, "Workspace 1")
-                click(app, 194, 171)
+                click(app, 211, 73)
                 enter(app, 12, "Workspace 0")
                 wait_title(app, "Workspace 0")
                 self.assertEqual(text(app), pages.urls[0])
@@ -107,11 +107,11 @@ class DesktopTests(unittest.TestCase):
                 ready(app)
                 pages.wait_all()
                 wait_title(app, "Workspace 0")
-                click(app, 197, 27)
+                click(app, 211, 26)
                 time.sleep(.15)
-                click(app, 315, 20)
+                click(app, 27, 191)
                 wait_title(app, "Workspace 1")
-                click(app, 90, 20)
+                click(app, 27, 151)
                 wait_title(app, "Workspace 0")
                 app.close()
 
@@ -122,19 +122,19 @@ class DesktopTests(unittest.TestCase):
                 pages.wait_frame(app.start)
                 wait_title(app, "Workspace 0")
                 width = win32gui.GetClientRect(app.window)[2] * 96 // user.GetDpiForWindow(int(app.window))
-                click(app, width-267, 28)
-                click(app, 65, 130)
+                click(app, width-265, 28)
+                click(app, 65, 114)
                 wait_title(app, "New tab")
                 app.close()
             with Browser("Blood", folder, []) as app:
                 ready(app)
                 wait_title(app, "New tab")
                 height = win32gui.GetClientRect(app.window)[3] * 96 // user.GetDpiForWindow(int(app.window))
-                for offset in (143, 107):
-                    click(app, 75, height-offset)
+                for icon in (33, 76):  # Bookmarks, then History.
+                    click(app, icon, height-27)
                     enter(app, 12, "Workspace")
                     wait_title(app, "Workspace 0")
-                    click(app, 65, 130)
+                    click(app, 65, 114)
                     wait_title(app, "New tab")
                 app.close()
 
@@ -143,9 +143,9 @@ class DesktopTests(unittest.TestCase):
             with Browser("Blood", folder, pages.urls) as app:
                 ready(app)
                 pages.wait_all()
-                click(app, 75, 242)
+                click(app, 75, 193)
                 wait_title(app, "Workspace 1")
-                click(app, 75, 242, middle=True)
+                click(app, 75, 193, middle=True)
                 wait_title(app, "Workspace 2")
                 app.next_tab()
                 wait_title(app, "Workspace 0")
@@ -158,7 +158,7 @@ class DesktopTests(unittest.TestCase):
             with Browser("Blood", folder, pages.urls) as app:
                 ready(app)
                 pages.wait_all()
-                click(app, 75, 283)
+                click(app, 75, 231)
                 wait_title(app, "Workspace 2")
                 time.sleep(.65)
                 win32job.TerminateJobObject(app.job, 9)

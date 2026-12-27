@@ -11,10 +11,10 @@ import win32process
 from desktop import Browser, click, enter, ready, text, until, user, wait_title, workload
 
 
-def shortcut(app, key, shift=False, control=10):
+def shortcut(app, key, shift=False, control=10, widget=None):
     def send():
         app.desktop.SetThreadDesktop()
-        edit = win32gui.GetDlgItem(app.window, control)
+        edit = widget or win32gui.GetDlgItem(app.window, control)
         target, pid = win32process.GetWindowThreadProcessId(edit)
         if pid != app.pid:
             raise AssertionError("Only the test browser may receive shortcuts")
@@ -39,6 +39,102 @@ def shortcut(app, key, shift=False, control=10):
 
 
 class Shortcuts(unittest.TestCase):
+    def test_local_suggestions_do_not_reflow_page_or_fetch_matches(self):
+        from settings import key
+
+        with workload(2) as (folder, pages):
+            with Browser("Blood", folder, pages.urls) as app:
+                ready(app)
+                pages.wait_all()
+                wait_title(app, "Workspace 0")
+                pages.wait_frame(app.start)
+                initial = pages.sizes[0]
+                shortcut(app, "L")
+                address = win32gui.GetDlgItem(app.window, 10)
+                win32gui.SendMessage(address, win32con.WM_SETTEXT, 0, "Workspace 1")
+                dropdown = win32gui.GetDlgItem(app.window, 14)
+                until(lambda: dropdown and win32gui.IsWindowVisible(dropdown),
+                      message="Local suggestions did not open below the address")
+                address_rect = win32gui.GetWindowRect(address)
+                dropdown_rect = win32gui.GetWindowRect(dropdown)
+                self.assertLess(dropdown_rect[0], address_rect[0])
+                self.assertGreaterEqual(dropdown_rect[1], address_rect[3])
+                self.assertEqual(pages.sizes[0], initial)
+                wait_title(app, "Workspace 0")
+                key(address, win32con.VK_ESCAPE)
+                until(lambda: not win32gui.IsWindowVisible(dropdown))
+                self.assertEqual(text(app), "Workspace 1")
+                win32gui.SendMessage(address, win32con.WM_SETTEXT, 0, "Workspace 1")
+                until(lambda: win32gui.IsWindowVisible(dropdown))
+                key(address, win32con.VK_DOWN)
+                key(address, win32con.VK_RETURN)
+                wait_title(app, "Workspace 1")
+                self.assertEqual(text(app), pages.urls[1])
+                self.assertFalse(win32gui.IsWindowVisible(dropdown))
+                self.assertEqual(pages.sizes[0], initial)
+                app.close()
+
+    def test_address_suggestions_follow_source_toggles_and_never_request_a_match(self):
+        from settings import key, leave_settings, select, settings
+
+        with workload(2) as (folder, pages):
+            with Browser("Blood", folder, pages.urls) as app:
+                ready(app)
+                pages.wait_all()
+                wait_title(app, "Workspace 0")
+                app.close()
+            pages.reset()
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                pages.wait_frame(app.start)
+                wait_title(app, "Workspace 0")
+                address = win32gui.GetDlgItem(app.window, 10)
+                dropdown = win32gui.GetDlgItem(app.window, 14)
+                settings(app)
+                select(app, "Include open tabs")
+                select(app, "Include history")
+                leave_settings(app)
+                shortcut(app, "L")
+                until(lambda: win32gui.SendMessage(address, win32con.EM_GETSEL, 0, 0) != 0)
+                win32gui.SendMessage(address, win32con.WM_SETTEXT, 0, "Workspace 1")
+                self.assertFalse(win32gui.IsWindowVisible(dropdown))
+                settings(app)
+                select(app, "Include open tabs")
+                leave_settings(app)
+                shortcut(app, "L")
+                until(lambda: win32gui.SendMessage(address, win32con.EM_GETSEL, 0, 0) != 0)
+                win32gui.SendMessage(address, win32con.WM_SETTEXT, 0, "Workspace 1")
+                until(lambda: win32gui.IsWindowVisible(dropdown))
+                self.assertEqual(set(pages.ready), {0})
+                key(address, win32con.VK_DOWN)
+                key(address, win32con.VK_RETURN)
+                wait_title(app, "Workspace 1")
+                until(lambda: 1 in pages.ready)
+                app.close()
+
+    def test_edge_keys_from_a_live_web_widget(self):
+        from downloads import descendants
+        from settings import key
+
+        with workload(1) as (folder, pages):
+            with Browser("Blood", folder, pages.urls) as app:
+                ready(app)
+                pages.wait_frame(app.start)
+                (widget,) = until(lambda: descendants(app, app.window, "Chrome_WidgetWin_1"))
+                search = win32gui.GetDlgItem(app.window, 12)
+                shortcut(app, "A", shift=True, widget=widget)
+                until(lambda: win32gui.IsWindowVisible(search), timeout=3,
+                      message="Ctrl+Shift+A did not reach Blood from the web view")
+                enter(app, 12, "Workspace 0")
+                until(lambda: not win32gui.IsWindowVisible(search))
+                shortcut(app, chr(0xBC), widget=widget)
+                until(lambda: win32gui.IsWindowVisible(search), timeout=3,
+                      message="Ctrl+comma did not reach Blood from the web view")
+                self.assertFalse(win32gui.IsWindowVisible(win32gui.GetDlgItem(app.window, 10)))
+                key(search, win32con.VK_ESCAPE)
+                wait_title(app, "Workspace 0")
+                app.close()
+
     def test_tab_search_from_new_tab_and_reopen(self):
         with workload(1) as (folder, pages):
             with Browser("Blood", folder, pages.urls) as app:
@@ -64,8 +160,8 @@ class Shortcuts(unittest.TestCase):
                 ready(app)
                 pages.wait_all()
                 wait_title(app, "Workspace 0")
-                click(app, 72, 203, middle=True)
-                click(app, 72, 242, middle=True)
+                click(app, 72, 155, middle=True)
+                click(app, 72, 193, middle=True)
                 wait_title(app, "Workspace 2")
                 app.next_tab()
                 until(lambda: text(app) == pages.urls[2])

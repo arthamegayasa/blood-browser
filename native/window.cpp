@@ -1,4 +1,4 @@
-#include "browser.h"
+#include "ui.h"
 
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -37,6 +37,11 @@ int Browser::Start(HINSTANCE instance, const Launch& launch) {
     MessageBoxW(nullptr, store_.Error().c_str(), L"Cannot open the Blood profile", MB_ICONERROR);
     return 4;
   }
+  if (!prefs_.Load(store_)) {
+    MessageBoxW(nullptr, L"Could not read preferences. Your profile has not been reset.", L"Blood",
+                MB_ICONERROR);
+    return 4;
+  }
   WNDCLASSEXW cls{};
   cls.cbSize = sizeof(cls);
   cls.lpfnWndProc = WindowProc;
@@ -55,7 +60,7 @@ int Browser::Start(HINSTANCE instance, const Launch& launch) {
       (desktop.right + desktop.left - w) / 2, (desktop.bottom + desktop.top - h) / 2, w, h, nullptr, nullptr,
       instance, this);
   if (!hwnd) return 6;
-  dpi_ = GetDpiForWindow(window_);
+  systemDpi_ = dpi_ = GetDpiForWindow(window_);
   SetWindowPos(window_, nullptr, 0, 0, 0, 0,
                SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
   INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_WIN95_CLASSES};
@@ -85,12 +90,19 @@ int Browser::Start(HINSTANCE instance, const Launch& launch) {
   search_ = edit(11);
   filter_ = edit(12);
   find_ = edit(13);
+  matches_.list = CreateWindowExW(WS_EX_NOACTIVATE, L"STATIC", L"", WS_CHILD | WS_CLIPSIBLINGS | SS_NOTIFY, 0,
+                                  0, 0, 0, window_, reinterpret_cast<HMENU>(14), instance, nullptr);
+  if (matches_.list &&
+      !SetWindowSubclass(matches_.list, SuggestionProc, 14, reinterpret_cast<DWORD_PTR>(this))) {
+    DestroyWindow(matches_.list);
+    matches_.list = nullptr;
+  }
   status_ = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"STATIC", L"",
                             WS_CHILD | SS_CENTERIMAGE | SS_LEFT | SS_ENDELLIPSIS | SS_NOPREFIX, 0, 0, 0, 0,
                             window_, nullptr, instance, nullptr);
   if (status_) SetWindowSubclass(status_, StatusProc, 1, 0);
+  ApplyPreferences(true, false);
   StartTabs(launch);
-  ResizeFonts();
   Layout();
   ShowWindow(window_, SW_SHOWNORMAL);
   // Let CEF start navigation before dispatching the first paint.
@@ -118,11 +130,13 @@ void Browser::ResizeFonts() {
   if (oldSearch) DeleteObject(oldSearch);
   if (editBrush_) DeleteObject(editBrush_);
   if (searchBrush_) DeleteObject(searchBrush_);
-  editBrush_ = CreateSolidBrush(dark_ ? RGB(39, 40, 46) : RGB(238, 239, 242));
-  searchBrush_ = CreateSolidBrush(dark_ ? RGB(36, 36, 42) : RGB(255, 255, 255));
+  const auto theme = MakeTheme(dark_, prefs_.Get(Pref::Accent));
+  editBrush_ = CreateSolidBrush(RGB((theme.edit >> 16), (theme.edit >> 8), theme.edit));
+  searchBrush_ = CreateSolidBrush(RGB((theme.field >> 16), (theme.field >> 8), theme.field));
   BOOL dark = dark_;
   DwmSetWindowAttribute(window_, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
   canvas_.reset();
+  matchCanvas_.reset();
 }
 
 void Browser::Tooltip(bool show) {
@@ -156,13 +170,13 @@ void Browser::Redraw() {
 }
 
 void Browser::RedrawProgress() {
-  if (fullscreen_ || shuttingDown_) return;
+  if (fullscreen_ || shuttingDown_ || reducedMotion_ || panel_ == P::Settings) return;
   RECT area{Px(left_), Px(top_ - 3), Px(width_), Px(top_ + 1)};
   InvalidateRect(window_, &area, FALSE);
 }
 
 void Browser::RedrawTab(int id) {
-  if (id == kSpare || shuttingDown_) return;
+  if (id == kSpare || shuttingDown_ || panel_ == P::Settings) return;
   if (Visible(id)) {
     Redraw();
     return;
@@ -179,7 +193,7 @@ void Browser::RedrawPanel() {
 }
 
 void Browser::ShowStatus(const Text& message) {
-  if (!status_ || shuttingDown_) return;
+  if (!status_ || shuttingDown_ || panel_ == P::Settings) return;
   if (!notice_.empty() && notice_ != message) return;
   if (message.empty() || !Active() || Active()->page.url.empty() || !Active()->error.empty()) {
     ShowWindow(status_, SW_HIDE);
@@ -204,27 +218,6 @@ void Browser::Notify(const Text& msg) {
   ShowStatus(msg);
   SetTimer(window_, kNotice, 2400, nullptr);
   Redraw();
-}
-
-RECT Browser::PageRect(int id) const {
-  int x = left_, y = top_, right = width_ - pane_, bottom = height_;
-  if (split_) {
-    int mid = (x + right) / 2;
-    const bool first = Index(active_) < Index(split_);
-    if ((id == active_) == first)
-      right = mid - 2;
-    else
-      x = mid + 2;
-  }
-  return {Px(x), Px(y), Px(std::max(x + 1, right)), Px(std::max(y + 1, bottom))};
-}
-
-RECT Browser::HomeSearchRect() const {
-  const int area = width_ - left_ - pane_;
-  const int box = std::min(590, area - 62);
-  const int x = left_ + area / 2 - box / 2;
-  const int y = top_ + std::max(145, (height_ - top_) * 43 / 100);
-  return {x, y, x + box, y + 58};
 }
 
 void Browser::LayoutPage(Tab& tab) {
@@ -257,58 +250,44 @@ void Browser::Layout() {
   GetClientRect(window_, &r);
   width_ = Dip(r.right);
   height_ = Dip(r.bottom);
-  const bool rail = !fullscreen_ && !horizontal_ && width_ >= 850;
-  left_ = rail ? 226 : 0;
-  barY_ = !fullscreen_ && !rail ? 38 : 0;
-  top_ = fullscreen_ ? 0 : barY_ + 56 + (finding_ ? 44 : 0);
-  pane_ = panel_ == P::None ? 0 : std::min(350, std::max(270, width_ - left_ - 360));
-  const int toolbarEnd = width_ - (barY_ ? 0 : 132);
-  const int start = left_ + (rail ? 120 : 156);
-  const int end = toolbarEnd - 116;
-  Place(address_, Px(start + 36), Px(barY_ + 18), Px(end - start - 76), Px(21), !fullscreen_);
+  const bool settings = panel_ == P::Settings;
+  if (!settings) {
+    LayoutStrip();
+    LayoutToolbar();
+    pane_ = panel_ == P::None ? 0 : std::min(350, std::max(245, width_ - left_ - 320));
+  } else {
+    pane_ = 0;
+    LayoutSettings();
+  }
+  const auto& bar = toolbar_;
+  Place(address_, Px(bar.start + 36), Px(barY_ + 17),
+        Px(bar.end - bar.start - (prefs_.Get(Pref::BookmarkButton) ? 74 : 50)), Px(22),
+        !fullscreen_ && !settings);
   const auto search = HomeSearchRect();
   const int box = search.right - search.left;
   const auto t = Active();
-  bool home = t && t->page.url.empty() && !split_;
+  bool home = t && t->page.url.empty() && !split_ && !settings;
   Place(search_, Px(search.left + 54), Px(search.top + 17), Px(box - 113), Px(26), home && box > 145);
-  Place(filter_, Px(width_ - pane_ + 28), Px(top_ + 66), Px(pane_ - 56), Px(21),
-        panel_ != P::None && panel_ != P::Settings && panel_ != P::Performance);
-  Place(find_, Px(left_ + 22), Px(top_ - 32), Px(std::min(300, width_ - left_ - 216)), Px(22), finding_);
-  for (auto& item : tabs_) LayoutPage(*item);
-  visibleTabs_ = barY_ ? std::max(1, (width_ - 245) / 160) : std::max(1, (height_ - 357) / 38);
-  visibleRows_ =
-      std::max(1, (height_ - top_ - ((panel_ == P::Settings || panel_ == P::Performance) ? 74 : 115)) / 56);
-  Redraw();
-}
-
-void Browser::PositionTabs() {
-  int i = 0, pos = 0;
-  const int space = Workspace();
-  for (auto& t : tabs_)
-    if (t->page.workspace == space) {
-      if (t->id == active_) pos = i;
-      ++i;
-    }
-  if (pos < tabOffset_) tabOffset_ = pos;
-  if (pos >= tabOffset_ + visibleTabs_) tabOffset_ = pos - visibleTabs_ + 1;
-  tabOffset_ = std::clamp(tabOffset_, 0, std::max(0, i - visibleTabs_));
-  Redraw();
-}
-
-void Browser::Scroll(int delta) {
-  if (panel_ != P::None && mouse_.x >= width_ - pane_) {
-    panelOffset_ =
-        std::clamp(panelOffset_ + delta, 0, std::max(0, static_cast<int>(rows_.size()) - visibleRows_));
+  if (settings) {
+    Place(filter_, Px(47), Px(77), Px(settings_.left - 77), Px(23), true);
   } else {
-    int n = 0;
-    for (auto& t : tabs_)
-      if (t->page.workspace == Workspace()) ++n;
-    tabOffset_ = std::clamp(tabOffset_ + delta, 0, std::max(0, n - visibleTabs_));
+    Place(filter_, Px(width_ - pane_ + 28), Px(top_ + 66), Px(pane_ - 56), Px(21),
+          panel_ != P::None && panel_ != P::Performance);
   }
+  Place(find_, Px(left_ + 22), Px(top_ - 32), Px(std::min(300, width_ - left_ - 216)), Px(22),
+        finding_ && !settings);
+  for (auto& item : tabs_) LayoutPage(*item);
+  PlaceSuggestions();
+  visibleRows_ = std::max(1, (height_ - top_ - (panel_ == P::Performance ? 74 : 115)) / 56);
+  panelOffset_ = std::clamp(panelOffset_, 0, std::max(0, static_cast<int>(rows_.size()) - visibleRows_));
   Redraw();
 }
 
 void Browser::FocusPage() {
+  if (panel_ == P::Settings) {
+    SetFocus(filter_);
+    return;
+  }
   if (auto t = Active()) {
     if (t->page.url.empty())
       SetFocus(search_);
@@ -322,7 +301,9 @@ void Browser::FocusPage() {
 void Browser::EditAddress(bool focus) {
   if (auto t = Active()) {
     tabBookmarked_ = !t->page.url.empty() && store_.IsBookmarked(t->page.url);
+    changingEdit_ = true;
     SetWindowTextW(address_, t->page.url.c_str());
+    changingEdit_ = false;
     if (focus) {
       if (fullscreen_) ToggleFullscreen();
       SetFocus(address_);
@@ -390,10 +371,14 @@ LRESULT CALLBACK Browser::EditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UI
     RECT box{};
     GetClientRect(hwnd, &box);
     box.left += app.Px(2);
-    const wchar_t* hint = hwnd == app.search_    ? L"Search the web or enter an address"
-                          : hwnd == app.address_ ? L"Search or enter address"
-                          : hwnd == app.find_    ? L"Find in page"
-                                                 : L"Search";
+    const wchar_t* hint =
+        hwnd == app.filter_ && app.panel_ == P::Settings ? L"Search settings"
+        : hwnd == app.search_                            ? (app.Dip(box.right) < 180   ? L"Search"
+                                                            : app.Dip(box.right) < 285 ? L"Search or enter address"
+                                                                                       : L"Search the web or enter an address")
+        : hwnd == app.address_ ? (app.Dip(box.right) < 166 ? L"Search" : L"Search or enter address")
+        : hwnd == app.find_    ? L"Find in page"
+                               : L"Search";
     SelectObject(dc, hwnd == app.search_ ? app.searchFont_ : app.font_);
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, app.dark_ ? RGB(169, 170, 185) : RGB(90, 92, 110));
@@ -402,7 +387,12 @@ LRESULT CALLBACK Browser::EditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UI
     if (paint) ReleaseDC(hwnd, dc);
     return result;
   }
+  if (msg == WM_SYSKEYDOWN && app.Keys(static_cast<int>(wp), Down(VK_CONTROL), Down(VK_SHIFT), Down(VK_MENU)))
+    return 0;
   if (msg == WM_KEYDOWN) {
+    if (app.panel_ == P::Settings && app.SettingsKey(static_cast<int>(wp), Down(VK_CONTROL), Down(VK_SHIFT)))
+      return 0;
+    if (hwnd == app.address_ && app.SuggestionKey(static_cast<int>(wp))) return 0;
     if (wp == VK_RETURN) {
       if (hwnd == app.filter_)
         app.OpenRow(app.selected_);
@@ -412,6 +402,7 @@ LRESULT CALLBACK Browser::EditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UI
         app.Go(hwnd);
       return 0;
     }
+    if (app.panel_ == P::Settings && !Down(VK_CONTROL)) return DefSubclassProc(hwnd, msg, wp, lp);
     if (hwnd == app.filter_ && (wp == VK_DOWN || wp == VK_UP)) {
       const int size = static_cast<int>(app.rows_.size());
       if (size) {
@@ -466,7 +457,10 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
         if (top) return HTTOP;
         if (bottom) return HTBOTTOM;
       }
-      if (pt.y < (barY_ ? 38 : 50) && !HitTest(pt)) return HTCAPTION;
+      if (pt.y < (panel_ == P::Settings || barY_ ? 38 : 50)) {
+        if (address_ && IsWindowVisible(window_)) UpdateWindow(window_);
+        if (!HitTest(pt)) return HTCAPTION;
+      }
       return HTCLIENT;
     }
     case WM_GETMINMAXINFO: {
@@ -475,7 +469,8 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     case WM_DPICHANGED: {
-      dpi_ = LOWORD(wp);
+      systemDpi_ = LOWORD(wp);
+      dpi_ = MulDiv(systemDpi_, prefs_.Get(Pref::Scale), 100);
       auto rc = reinterpret_cast<RECT*>(lp);
       ResizeFonts();
       SetWindowPos(window_, nullptr, rc->left, rc->top, rc->right - rc->left, rc->bottom - rc->top,
@@ -483,6 +478,12 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       Layout();
       return 0;
     }
+    case WM_SETTINGCHANGE:
+      if (address_) {
+        UpdateSystemTheme();
+        Layout();
+      }
+      break;
     case WM_SIZE:
       if (wp != SIZE_MINIMIZED) {
         Layout();
@@ -500,6 +501,8 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       return 1;
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN:
+      if (panel_ == P::Settings && SettingsKey(static_cast<int>(wp), Down(VK_CONTROL), Down(VK_SHIFT)))
+        return 0;
       if (Keys(static_cast<int>(wp), Down(VK_CONTROL), Down(VK_SHIFT), Down(VK_MENU))) return 0;
       break;
     case WM_CTLCOLORSTATIC:
@@ -509,19 +512,27 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       auto dc = reinterpret_cast<HDC>(wp);
       bool home = reinterpret_cast<HWND>(lp) == search_;
       SetTextColor(dc, dark_ ? RGB(241, 241, 245) : RGB(24, 25, 29));
-      SetBkColor(dc, home ? (dark_ ? RGB(36, 36, 42) : RGB(255, 255, 255))
-                          : (dark_ ? RGB(39, 40, 46) : RGB(238, 239, 242)));
+      const auto theme = MakeTheme(dark_, prefs_.Get(Pref::Accent));
+      const auto background = home ? theme.field : theme.edit;
+      SetBkColor(dc, RGB((background >> 16), (background >> 8), background));
       return reinterpret_cast<LRESULT>(home ? searchBrush_ : editBrush_);
     }
     case WM_COMMAND: {
-      if (LOWORD(wp) == 34016 && !lp) {
+      if (LOWORD(wp) == 34016 && !lp && panel_ != P::Settings) {
         SelectAction(A::Next);
         return 0;
       }
       auto edit = reinterpret_cast<HWND>(lp);
       if (HIWORD(wp) == EN_CHANGE && !changingEdit_) {
         if (edit) InvalidateRect(edit, nullptr, TRUE);
-        if (edit == filter_) {
+        if (edit == address_ && panel_ != P::Settings) UpdateSuggestions();
+        if (edit == filter_ && panel_ == P::Settings) {
+          settings_.selected = settings_.offset = 0;
+          settings_.keyboard = settings_.nav = false;
+          SettingsRows();
+          LayoutSettings();
+          Redraw();
+        } else if (edit == filter_) {
           selected_ = panelOffset_ = 0;
           BuildRows();
           RedrawPanel();
@@ -531,7 +542,13 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       if (HIWORD(wp) == EN_SETFOCUS || HIWORD(wp) == EN_KILLFOCUS) {
         if (edit == address_) {
           editing_ = HIWORD(wp) == EN_SETFOCUS;
-          if (!editing_ && !shuttingDown_) EditAddress();
+          if (!editing_ && !shuttingDown_) {
+            DismissSuggestions();
+            matches_.cached = false;
+            matches_.history.clear();
+            matches_.bookmarks.clear();
+            EditAddress();
+          }
         }
         Redraw();
       }
@@ -554,6 +571,7 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     case WM_MOUSEMOVE: {
       mouse_ = {Dip(GET_X_LPARAM(lp)), Dip(GET_Y_LPARAM(lp))};
+      if (DragMove(mouse_, false)) return 0;
       auto hit = HitTest(mouse_);
       int index = hit ? static_cast<int>(hit - hits_.data()) : -1;
       if (index != hover_) {
@@ -584,7 +602,11 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     case WM_SETCURSOR:
       if (LOWORD(lp) == HTCLIENT && HitTest(mouse_)) {
-        SetCursor(LoadCursorW(nullptr, IDC_HAND));
+        const auto kind = HitTest(mouse_)->action;
+        auto cursor = kind == A::ResizeSplit && prefs_.Get(Pref::SplitDirection) ? IDC_SIZENS
+                      : kind == A::ResizeSplit || kind == A::ResizeRail          ? IDC_SIZEWE
+                                                                                 : IDC_HAND;
+        SetCursor(LoadCursorW(nullptr, cursor));
         return TRUE;
       }
       break;
@@ -594,11 +616,41 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
     case WM_XBUTTONUP:
       SelectAction(GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? A::Back : A::Forward);
       return TRUE;
+    case WM_LBUTTONDOWN: {
+      DismissSuggestions();
+      // Input can beat the pending paint after a resize or reorder. Hit areas
+      // are rebuilt by Paint, so flush only pending damage before a click.
+      UpdateWindow(window_);
+      POINT pt{Dip(GET_X_LPARAM(lp)), Dip(GET_Y_LPARAM(lp))};
+      auto hit = HitTest(pt);
+      if (hit && IsTrack(hit->action)) {
+        auto track = Track(hit->action);
+        int anchor = pt.y - track.Position();
+        if (anchor < 0 || anchor >= track.Thumb()) anchor = track.Thumb() / 2;
+        drag_ = {hit->action, 0, anchor, pt};
+        SetCapture(window_);
+        DragTrack(pt.y);
+      } else if (hit && (hit->action == A::Activate || hit->action == A::ResizeRail ||
+                         hit->action == A::ResizeSplit)) {
+        drag_ = {hit->action, hit->param, hit->action == A::ResizeRail ? left_ : prefs_.Get(Pref::SplitRatio),
+                 pt};
+        SetCapture(window_);
+      }
+      return 0;
+    }
+    case WM_CAPTURECHANGED:
+      if (drag_.kind != A::None) {
+        drag_ = {};
+        Layout();
+      }
+      return 0;
     case WM_LBUTTONUP:
     case WM_RBUTTONUP:
     case WM_MBUTTONUP: {
       Tooltip(false);
+      UpdateWindow(window_);
       POINT pt{Dip(GET_X_LPARAM(lp)), Dip(GET_Y_LPARAM(lp))};
+      if (msg == WM_LBUTTONUP && DragMove(pt, true)) return 0;
       if (auto hit = HitTest(pt)) {
         auto [box, action, param, tip] = *hit;
         if (msg == WM_LBUTTONUP)
@@ -610,10 +662,13 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
             Menu(A::MoreTabs, param);
         } else if (action == A::QuickLink && msg == WM_RBUTTONUP)
           SelectAction(A::EditQuickLink, param);
-      } else if (msg == WM_LBUTTONUP && panel_ != P::None && pt.x < width_ - pane_)
+      } else if (msg == WM_LBUTTONUP && panel_ != P::None && pt.x < width_ - pane_ && panel_ != P::Settings)
         SetPanel(P::None);
       return 0;
     }
+    case kDataCleared:
+      if (!shuttingDown_) Notify(wp ? L"Cookies cleared" : L"HTTP cache cleared");
+      return 0;
     case kCommand:
       SelectAction(static_cast<A>(wp), static_cast<int>(lp));
       return 0;
@@ -638,6 +693,7 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     case WM_DESTROY:
       canvas_.reset();
+      matchCanvas_.reset();
       for (HGDIOBJ object : {static_cast<HGDIOBJ>(font_), static_cast<HGDIOBJ>(searchFont_),
                              static_cast<HGDIOBJ>(editBrush_), static_cast<HGDIOBJ>(searchBrush_)})
         if (object) DeleteObject(object);
@@ -651,20 +707,37 @@ void Browser::Menu(A action, int id) {
   auto menu = CreatePopupMenu();
   std::vector<std::pair<A, int>> ids;
   auto item = [&](Text label, A cmd, int value = 0) {
+    for (size_t at = 0; (at = label.find(L'&', at)) != Text::npos; at += 2) label.insert(at, L"&");
     ids.emplace_back(cmd, value);
-    AppendMenuW(menu, MF_STRING, ids.size(), label.c_str());
+    const bool selected = cmd == A::Workspace && value == Workspace();
+    AppendMenuW(menu, MF_STRING | (selected ? MF_CHECKED : 0), ids.size(), label.c_str());
   };
   auto line = [&] { AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); };
   if (action == A::WorkMenu) {
-    int n = 0;
-    for (auto label : kWorkspaces) item(label, A::Workspace, n++);
+    for (int n = 0; n <= kLastWorkspace; ++n) item(WorkspaceName(n), A::Workspace, n);
     line();
-    n = 0;
-    for (auto label : kWorkspaces) item(Text(L"Move active tab to ") + label, A::SendToSpace, n++);
+    for (int n = 0; n <= kLastWorkspace; ++n)
+      item(L"Move active tab to " + WorkspaceName(n), A::SendToSpace, n);
+    line();
+    item(L"Manage workspaces", A::Settings, static_cast<int>(Group::Tabs));
   } else if (action == A::MoreTabs && Get(id)) {
     auto t = Get(id);
     item(t->page.pinned ? L"Unpin tab" : L"Pin tab", A::Pin, id);
     item(L"Duplicate", A::Duplicate, id);
+    item(L"Move earlier", A::MoveEarlier, id);
+    item(L"Move later", A::MoveLater, id);
+    line();
+    item(t->page.group.empty() ? L"New group…" : L"Rename group…", A::NameGroup, id);
+    if (!t->page.group.empty()) item(L"Remove from group", A::Ungroup, id);
+    std::set<Text> listed;
+    for (auto& other : tabs_) {
+      const auto& name = other->page.group;
+      if (other->page.workspace != t->page.workspace || name.empty() || name == t->page.group ||
+          !listed.insert(name).second)
+        continue;
+      item(L"Move to " + name, A::JoinGroup, other->id);
+    }
+    line();
     item(L"Copy address", A::CopyURL, id);
     item(t->muted ? L"Unmute tab" : L"Mute tab", A::Mute, id);
     item(split_ ? L"Leave split view" : L"Split view with this tab", A::Split, id);
@@ -674,11 +747,13 @@ void Browser::Menu(A action, int id) {
   } else {
     item(L"New tab\tCtrl+T", A::NewTab);
     item(L"Reopen closed tab\tCtrl+Shift+T", A::Reopen);
-    item(L"Search tabs\tCtrl+E", A::Tabs);
-    item(L"Commands\tCtrl+K", A::Commands);
+    item(L"Search tabs\t" + Binding(A::Tabs), A::Tabs);
+    item(L"Commands\t" + Binding(A::Commands), A::Commands);
     item(L"Workspaces", A::WorkMenu);
     line();
-    item(L"Bookmarks\tCtrl+B", A::Bookmarks);
+    item(L"Bookmarks\t" + Binding(A::Bookmarks), A::Bookmarks);
+    item((toolbar_.favorites ? L"Hide favorites bar\t" : L"Show favorites bar\t") + Binding(A::ShowFavorites),
+         A::ShowFavorites);
     item(L"History\tCtrl+H", A::History);
     item(L"Downloads\tCtrl+J", A::Downloads);
     line();
@@ -688,6 +763,10 @@ void Browser::Menu(A action, int id) {
     item(L"Zoom out\tCtrl+-", A::ZoomOut);
     item(L"Reset zoom\tCtrl+0", A::ZoomReset);
     item(L"Full screen\tF11", A::Fullscreen);
+    item(split_ ? L"Leave split view\tCtrl+\\" : L"Split view\tCtrl+\\", A::Split);
+    if (!horizontal_)
+      item(strip_.compact ? L"Expand sidebar\tCtrl+Alt+B" : L"Collapse sidebar\tCtrl+Alt+B",
+           A::ToggleSidebar);
     item(horizontal_ ? L"Use vertical tabs" : L"Use horizontal tabs", A::SwitchLayout);
     line();
     item(L"Performance", A::Performance);
@@ -697,6 +776,12 @@ void Browser::Menu(A action, int id) {
   GetCursorPos(&pt);
   int picked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, window_, nullptr);
   DestroyMenu(menu);
-  if (picked > 0) Schedule(ids[picked - 1].first, ids[picked - 1].second);
+  if (picked > 0) {
+    auto [chosen, param] = ids[picked - 1];
+    if (chosen == A::JoinGroup) {
+      if (auto target = Get(param); target && Get(id)) GroupTab(id, target->page.group);
+    } else
+      Schedule(chosen, param);
+  }
 }
 }  // namespace blood

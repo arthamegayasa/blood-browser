@@ -1,5 +1,6 @@
 #include <process.h>
 #include <windows.h>
+#include <winsqlite/winsqlite3.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -34,7 +35,9 @@ void session_round_trip(const fs::path& path) {
     Storage store;
     CHECK(store.Open(path));
     CHECK(store.LoadSession().tabs.empty());
-    Session session{{{L"", L"New tab"}, {L"https://example.org/頭", L"O'Brien 🧠", true, 2}}, 1};
+    Session session{{{L"", L"New tab", false, 0, L"Today's reading 🧠"},
+                     {L"https://example.org/頭", L"O'Brien 🧠", true, 2}},
+                    1};
     CHECK(store.SaveSession(session));
   }
   Storage store;
@@ -43,16 +46,65 @@ void session_round_trip(const fs::path& path) {
   CHECK(restored.active == 1);
   CHECK(restored.tabs.size() == 2);
   CHECK(restored.tabs[0].url.empty());
+  CHECK(restored.tabs[0].group == L"Today's reading 🧠");
+  CHECK(restored.tabs[1].group.empty());
   CHECK(restored.tabs[1].url == L"https://example.org/頭");
   CHECK(restored.tabs[1].title == L"O'Brien 🧠");
   CHECK(restored.tabs[1].pinned);
   CHECK(restored.tabs[1].workspace == 2);
 }
 
+// Exercise the on-disk contract of the older browser, including six-value inserts.
+void write_legacy_session(const fs::path& path) {
+  sqlite3* db = nullptr;
+  CHECK(sqlite3_open16((path / L"browser.sqlite3").c_str(), &db) == SQLITE_OK);
+  const char* sql =
+      "BEGIN;"
+      "CREATE TABLE IF NOT EXISTS session("
+      "slot INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL,"
+      "pinned INTEGER NOT NULL, workspace INTEGER NOT NULL CHECK(workspace >= 0),"
+      "active INTEGER NOT NULL);"
+      "DELETE FROM session;"
+      "INSERT INTO session VALUES(0,'https://example.org/old','Old tab',1,2,1);"
+      "COMMIT;";
+  const int result = sqlite3_exec(db, sql, nullptr, nullptr, nullptr);
+  CHECK(sqlite3_close(db) == SQLITE_OK);
+  CHECK(result == SQLITE_OK);
+}
+
+void legacy_session_upgrade(const fs::path& path) {
+  CHECK(fs::create_directory(path));
+  write_legacy_session(path);
+  {
+    Storage store;
+    CHECK(store.Open(path));
+    auto restored = store.LoadSession();
+    CHECK(restored.tabs.size() == 1);
+    CHECK(restored.tabs[0].pinned);
+    CHECK(restored.tabs[0].workspace == 2);
+    CHECK(restored.tabs[0].group.empty());
+    restored.tabs[0].group = L"Journal";
+    CHECK(store.SaveSession(restored));
+  }
+  // The old browser saved a new session in the same slots with the same URL.
+  write_legacy_session(path);
+  {
+    Storage store;
+    CHECK(store.Open(path));
+    const auto restored = store.LoadSession();
+    CHECK(restored.tabs.size() == 1);
+    CHECK(restored.tabs[0].url == L"https://example.org/old");
+    CHECK(restored.tabs[0].group.empty());
+  }
+  CHECK(fs::remove(path / L"browser.sqlite3"));
+  CHECK(fs::remove(path));
+}
+
 void failed_update_preserves_session(const fs::path& path) {
   Storage store;
   CHECK(store.Open(path));
-  CHECK(store.SaveSession({{{L"", L"New tab"}, {L"https://keep.example", L"Keep me"}}, 1}));
+  CHECK(
+      store.SaveSession({{{L"", L"New tab"}, {L"https://keep.example", L"Keep me", false, 0, L"Kept"}}, 1}));
   // The second tab violates a database constraint after the first has been written.
   Session invalid{{{L"https://new.example", L"First"}, {L"", L"Invalid", false, -1}}, 1};
   CHECK(!store.SaveSession(invalid));
@@ -63,6 +115,7 @@ void failed_update_preserves_session(const fs::path& path) {
   CHECK(restored.active == 1);
   CHECK(restored.tabs.size() == 2);
   CHECK(restored.tabs[1].title == L"Keep me");
+  CHECK(restored.tabs[1].group == L"Kept");
   CHECK(store.SaveSession({}));
   CHECK(store.LoadSession().tabs.empty());
   CHECK(store.Error().empty());
@@ -146,6 +199,30 @@ void settings_are_profile_specific(const fs::path& path) {
   CHECK(fs::remove(path / "other"));
 }
 
+void update_related_settings(const fs::path& path) {
+  Storage store;
+  CHECK(!store.SetSettings({{L"horizontal", L"0"}}));
+  CHECK(!store.Error().empty());
+  CHECK(store.Settings().empty());
+  CHECK(!store.Error().empty());
+  CHECK(store.Open(path));
+  CHECK(store.SetSetting(L"unrelated", L"Keep me"));
+  CHECK(store.SetSettings({{L"horizontal", L"0"}, {L"space0", L"旅行"}, {L"home", L""}}));
+  CHECK(store.Open(path));
+  const auto settings = store.Settings();
+  CHECK(store.Error().empty());
+  CHECK(settings.at(L"unrelated") == L"Keep me");
+  CHECK(settings.at(L"horizontal") == L"0");
+  CHECK(settings.at(L"space0") == L"旅行");
+  CHECK(settings.at(L"home").empty());
+  // Fail after a successful first update by exceeding the SQLite value limit.
+  const std::wstring oversized(4 * 1024 * 1024 + 1, L'x');
+  CHECK(!store.SetSettings({{L"horizontal", L"1"}, {L"space0", oversized}}));
+  CHECK(!store.Error().empty());
+  CHECK(store.Open(path));
+  CHECK(store.Settings() == settings);
+}
+
 void unreadable_profile_is_not_replaced(const fs::path& path) {
   CHECK(fs::create_directory(path));
   const auto db = path / L"browser.sqlite3";
@@ -175,6 +252,7 @@ void unreadable_profile_is_not_replaced(const fs::path& path) {
   for (int i = 0; i < 100; ++i)
     session.tabs.push_back({L"https://example.org/" + std::to_wstring(i), L"Restored"});
   session.active = 53;
+  session.tabs[53].group = L"Reading list";
   std::_Exit(fs::create_directory(path) && store.Open(path) && store.SaveSession(session) ? 0 : 1);
 }
 
@@ -189,6 +267,8 @@ void unclean_exit_recovers_last_commit(const fs::path& executable, const fs::pat
     CHECK(session.tabs.size() == 100);
     CHECK(session.active == 53);
     CHECK(session.tabs[53].url == L"https://example.org/53");
+    CHECK(session.tabs[53].group == L"Reading list");
+    CHECK(session.tabs[54].group.empty());
     CHECK(session.tabs.back().url == L"https://example.org/99");
   }
   fs::remove(path / "browser.sqlite3");
@@ -208,9 +288,11 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(fs::create_directory(path));
     profile_must_be_local(path);
     session_round_trip(path);
+    legacy_session_upgrade(path / L"Legacy");
     failed_update_preserves_session(path);
     bookmarks_are_unique(path);
     settings_are_profile_specific(path);
+    update_related_settings(path);
     unreadable_profile_is_not_replaced(path / L"Damaged");
     unclean_exit_recovers_last_commit(fs::absolute(argv[0]), path / L"Unclean exit");
     visits_are_bounded(path);
