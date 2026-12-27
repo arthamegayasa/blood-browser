@@ -51,6 +51,16 @@ bool Browser::Surface::Ensure(HWND parent, const RECT& area) {
   return true;
 }
 
+void Browser::Surface::Show(bool preserveFocus) {
+  if (window->IsVisible()) return;
+  // Showing a CEF host can otherwise take focus from an edit that the user
+  // already reached while the first document was waiting for attachment.
+  auto hwnd = window->GetWindowHandle();
+  const bool restore = preserveFocus && !EnableWindow(hwnd, FALSE);
+  window->Show();
+  if (restore) EnableWindow(hwnd, TRUE);
+}
+
 size_t Browser::PageSlot(int id) const {
   // Focusing the other pane must not move either document.
   if (!split_ || (id != active_ && id != split_)) return 0;
@@ -65,17 +75,13 @@ bool Browser::CreatePage(Tab& tab, CefRefPtr<CefClient> client, const CefBrowser
   // transitions in a hidden widget. Attach outside the client area instead.
   if (!visible && !pane.shown) OffsetRect(&area, -area.right, 0);
   if (!pane.Ensure(window_, area)) return false;
-  if (visible && !pane.window->IsVisible()) pane.window->Show();
+  if (visible) pane.Show(Typing());
   if (!visible && !pane.shown && !pane.window->IsVisible()) {
     auto hwnd = pane.window->GetWindowHandle();
     if (!SetWindowPos(hwnd, nullptr, area.left, area.top, area.right - area.left, area.bottom - area.top,
                       SWP_NOACTIVATE | SWP_NOZORDER))
       return false;
-    // Show through CEF so the renderer receives the visibility change.
-    // A disabled child cannot take focus from a native edit during Show().
-    const bool wasDisabled = EnableWindow(hwnd, FALSE);
-    pane.window->Show();
-    if (!wasDisabled) EnableWindow(hwnd, TRUE);
+    pane.Show(true);
   }
   // Start each real navigation after placement, with the correct initial
   // visibility and viewport. Only the optional spare loads about:blank.
@@ -158,7 +164,7 @@ void Browser::LayoutPages() {
       pane.shown = tab->view;
       pane.shown->SetVisible(true);
     }
-    if (!pane.window->IsVisible()) pane.window->Show();
+    pane.Show(Typing());
     if (changed || resized) pane.window->Layout();
   }
 }

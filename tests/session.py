@@ -76,6 +76,37 @@ def second_launch(app, urls):
 
 
 class SessionTests(unittest.TestCase):
+    def test_first_navigation_preserves_early_address_input(self):
+        from compare import Handler
+        from native_controls import first_window
+
+        release = threading.Event()
+
+        class SlowPage(Handler):
+            def do_GET(self):
+                if self.path in self.server.pages:
+                    release.wait(10)
+                super().do_GET()
+
+        with workload(1, handler=SlowPage) as (folder, pages):
+            with Browser("Blood", folder, pages.urls) as app:
+                first_window(app)
+                try:
+                    shortcut(app, "L")
+                    address = win32gui.GetDlgItem(app.window, 10)
+                    until(lambda: focused_control(app) == address)
+                    draft = "unsubmitted address text"
+                    win32gui.SendMessage(address, win32con.WM_SETTEXT, 0, draft)
+                    self.assertEqual(text(app), draft)
+                    self.assertFalse(pages.ready)
+                finally:
+                    release.set()
+                self.assertEqual(pages.wait_frame(app.start)[0], 0)
+                self.assertEqual(focused_control(app), address)
+                self.assertEqual(text(app), draft)
+                self.assertEqual(pages.requests, (0,))
+                app.close()
+
     def test_waiting_subframes_do_not_block_other_requested_pages(self):
         # Each document has its own origin. Only the subframes share the
         # deliberately slow server, so no socket limit blocks the last tab.

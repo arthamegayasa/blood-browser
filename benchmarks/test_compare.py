@@ -4,11 +4,23 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlparse
 
-from compare import decode_signal, measure, summarize, validate_cycle, workload
+from compare import TrialWindow, decode_signal, measure, summarize, validate_cycle, workload
 from windows import Browser
 
 
 class SampleTests(unittest.TestCase):
+    display = TrialWindow((1280, 800), (1040, 612), 1)
+
+    def test_trial_window_reuses_calibration_but_resets_page_signals(self):
+        with workload(2) as (folder, fixture), patch("compare.Browser") as browser:
+            fixture.record_get(f"/{fixture.key}/1")
+            fixture.signal(f"/{fixture.key}/1/ready")
+            self.display.launch("Blood", folder, fixture, restore=True)
+            browser.assert_called_once_with("Blood", folder, [], (1280, 800))
+            self.assertEqual(fixture.target, (1040, 612, 1))
+            self.assertEqual(fixture.requests, ())
+            self.assertFalse(fixture.ready)
+
     def test_desktop_trials_keep_the_resolver_limit_without_a_first_tab_infobar(self):
         with patch("windows.executable", return_value=Path("browser.exe")):
             for name in ("Chrome", "Edge"):
@@ -113,7 +125,7 @@ class SampleTests(unittest.TestCase):
             timer.sleep.side_effect = lambda _: fixture.signal(path + "1040,818,1")
             app.next_tab.side_effect = AssertionError("No switch should be sent after a resize")
             with self.assertRaisesRegex(ValueError, "Viewport changed"):
-                measure_launch_switch("Blood", folder, fixture, (1280, 800), (1040, 612), 1)
+                measure_launch_switch("Blood", folder, fixture, self.display)
 
     def test_launch_switch_does_not_wait_for_the_remaining_tabs(self):
         from compare import measure_launch_switch
@@ -142,7 +154,7 @@ class SampleTests(unittest.TestCase):
             timer.sleep.side_effect = lambda seconds: setattr(clock, "return_value", clock() + seconds)
             browser.return_value.__enter__.side_effect = first
             app.next_tab.side_effect = switch
-            row = measure_launch_switch("Blood", folder, fixture, (1280, 800), (1040, 612), 1)
+            row = measure_launch_switch("Blood", folder, fixture, self.display)
             self.assertEqual(row["loaded_at_sample"], 1)
             self.assertEqual(row["first_visible_ms"], 500)
             self.assertEqual(row["launch_switch_ms"], 30)
@@ -176,7 +188,7 @@ class SampleTests(unittest.TestCase):
             timer.sleep.side_effect = advance
             browser.return_value.__enter__.side_effect = show
             app.next_tab.side_effect = show
-            result = measure("Blood", folder, fixture, True, 4, 5, (1280, 800), (1040, 612), 1)
+            result = measure("Blood", folder, fixture, True, 4, 5, self.display)
             self.assertEqual(result["loaded_at_sample"], 1)
             self.assertNotIn("all_initialized_ms", result)
             self.assertEqual(result["switch_ms"], [60, 90, 12])

@@ -152,9 +152,8 @@ void Browser::StartTabs(const Launch& launch) {
   // A 0.1 session can have reopened pins after ordinary tabs. Bind launch
   // decisions to IDs before restoring the visible and keyboard order.
   if (restoredCount) OrderPins();
-  Activate(selected, false);
+  SelectTab(selected);
   ScheduleStartup();
-  if (Active()->page.url.empty()) SetFocus(search_);
 }
 
 std::vector<int> Browser::WaitingTabs() const {
@@ -328,9 +327,9 @@ void Browser::Load(Tab& t) {
   }
 }
 
-void Browser::Activate(int id, bool focus) {
+Tab* Browser::SelectTab(int id) {
   auto t = Get(id);
-  if (!t || t->closing || shuttingDown_) return;
+  if (!t || t->closing || shuttingDown_) return nullptr;
   if (finding_) SetFind(false);
   if (auto old = Active(); old && old != t) {
     old->idleSince = GetTickCount64();
@@ -349,9 +348,15 @@ void Browser::Activate(int id, bool focus) {
   SetCaption();
   Layout();
   PositionTabs();
-  Load(*t);
-  if (focus) FocusPage();
   SaveSoon();
+  return t;
+}
+
+void Browser::Activate(int id) {
+  if (auto t = SelectTab(id)) {
+    Load(*t);
+    FocusPage();
+  }
 }
 
 void Browser::SwitchSpace(int space) {

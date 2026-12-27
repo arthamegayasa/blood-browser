@@ -88,7 +88,7 @@ python -m venv .scratch\test-env
 
 Tests cover Blood logic, native DLL calls, SQLite persistence, real navigation, page visibility, media-aware sleep, link handling, download bytes, session recovery and Windows resources, both tab layouts, preference upgrades and resets. They use isolated profiles and local fixtures. The portable ZIP and a SHA-256 sidecar appear in `dist`.
 
-The [tab comparison](benchmarks/README.md) and [Speedometer 3.1 harness](benchmarks/SPEEDOMETER.md) run separately. Use measurements from the same hardware and viewport to compare workloads. These tests cannot establish that one browser is faster on every website or operating system.
+The [session and article tests](benchmarks/README.md) and [Speedometer 3.1 harness](benchmarks/SPEEDOMETER.md) run separately. Use measurements from the same hardware and viewport to compare workloads. These tests cannot establish that one browser is faster on every website or operating system.
 
 ## Source and third-party components
 

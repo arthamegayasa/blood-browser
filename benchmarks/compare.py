@@ -1,6 +1,7 @@
 """Compare the same local workload in isolated Windows browser processes."""
 import argparse
 from contextlib import contextmanager, ExitStack
+from dataclasses import dataclass
 import errno
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -151,6 +152,7 @@ class Fixture(Loopback):
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     disable_nagle_algorithm = True
+    document_cache = "no-store"
 
     def handle(self):
         try:
@@ -168,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(page)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", self.document_cache if page is not None else "no-store")
         self.end_headers()
         if page is not None:
             self.wfile.write(page)
@@ -178,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def workload(count, sites=1):
+def workload(count, sites=1, *, handler=Handler):
     if not 1 <= sites <= count <= 100:
         raise ValueError("Expected one to 100 loopback addresses, at most one per tab.")
     if not WORK.resolve().is_relative_to(ROOT):
@@ -204,6 +206,7 @@ def workload(count, sites=1):
             selector = stack.enter_context(selectors.DefaultSelector())
             stop = threading.Event()
             for server in listeners:
+                server.RequestHandlerClass = handler
                 server.timeout = 0
                 selector.register(server, selectors.EVENT_READ)
 
@@ -267,11 +270,21 @@ def calibrate(browser, viewport):
     raise ValueError(f"Cannot match {browser} viewport. Choose a smaller --viewport WIDTH HEIGHT.")
 
 
-def measure(browser, folder, fixture, restore, settle, seconds, bounds, viewport, ratio):
-    fixture.reset()
-    fixture.target = (*viewport, ratio)
+@dataclass(frozen=True)
+class TrialWindow:
+    bounds: tuple[int, int]
+    viewport: tuple[int, int]
+    ratio: float
+
+    def launch(self, browser, folder, fixture, restore=False):
+        fixture.reset()
+        fixture.target = (*self.viewport, self.ratio)
+        return Browser(browser, folder, [] if restore else fixture.urls, self.bounds)
+
+
+def measure(browser, folder, fixture, restore, settle, seconds, display):
     count = len(fixture.urls)
-    with Browser(browser, folder, [] if restore else fixture.urls, bounds) as app:
+    with display.launch(browser, folder, fixture, restore) as app:
         first, timestamp = fixture.wait_frame(app.start)
         if not restore:
             fixture.wait_all()
@@ -311,11 +324,9 @@ def measure(browser, folder, fixture, restore, settle, seconds, bounds, viewport
         return result
 
 
-def measure_launch_switch(browser, folder, fixture, bounds, viewport, ratio):
+def measure_launch_switch(browser, folder, fixture, display):
     """Isolate input during startup from the two settled cycles and session restore."""
-    fixture.reset()
-    fixture.target = (*viewport, ratio)
-    with Browser(browser, folder, fixture.urls, bounds) as app:
+    with display.launch(browser, folder, fixture) as app:
         first, stamp = fixture.wait_frame(app.start)
         width, height, scale = fixture.checked_viewport(first)
         minimum = (int(width * scale), int(height * scale))
@@ -412,16 +423,16 @@ def main():
     for i in range(args.trials):
         offset = i % len(args.browsers)
         for name in args.browsers[offset:] + args.browsers[:offset]:
+            size, ratio = calibration[name]
+            display = TrialWindow(size, tuple(args.viewport), ratio)
             for n in ([args.tabs] if args.skip_single or args.launch_switch else [1, args.tabs]):
                 with workload(n, min(n, args.sites)) as (folder, fixture):
                     for restore in ([False] if args.launch_switch else [False, True]):
-                        size, ratio = calibration[name]
                         load = before_trial()
                         if args.launch_switch:
-                            sample = measure_launch_switch(name, folder, fixture, size, args.viewport, ratio)
+                            sample = measure_launch_switch(name, folder, fixture, display)
                         else:
-                            sample = measure(name, folder, fixture, restore, args.settle, args.seconds,
-                                             size, args.viewport, ratio)
+                            sample = measure(name, folder, fixture, restore, args.settle, args.seconds, display)
                         sample.update(load)
                         sample["trial"] = i + 1
                         runs.append(sample)

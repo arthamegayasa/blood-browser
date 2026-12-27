@@ -3,6 +3,7 @@
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <uxtheme.h>
+#include <utility>
 #include <windowsx.h>
 
 namespace blood {
@@ -103,10 +104,17 @@ int Browser::Start(HINSTANCE instance, const Launch& launch) {
   if (status_) SetWindowSubclass(status_, StatusProc, 1, 0);
   ApplyPreferences(true, false);
   StartTabs(launch);
-  Layout();
+  // Enter the message loop before the first synchronous CEF attachment.
+  // Bind it to the original tab, even if selection changes in the meantime.
+  const bool home = Active()->page.url.empty();
+  if (!home) {
+    if (PostMessageW(window_, kAttachFirst, 0, 0))
+      firstToAttach_ = active_;
+    else
+      Load(*Active());
+  }
   ShowWindow(window_, SW_SHOWNORMAL);
-  // Let CEF start navigation before dispatching the first paint.
-  if (Active()->page.url.empty()) UpdateWindow(window_);
+  if (home) UpdateWindow(window_);
   SetTimer(window_, kPulse, 2000, nullptr);
   FocusPage();
   return 0;
@@ -178,8 +186,17 @@ void Browser::RedrawProgress() {
 void Browser::RedrawTab(int id) {
   if (id == kSpare || shuttingDown_ || panel_ == P::Settings) return;
   if (Visible(id)) {
-    Redraw();
-    return;
+    const auto t = Get(id);
+    if (!t || !t->web || !t->error.empty() || t->page.url.empty() || split_ || panel_ != P::None) {
+      Redraw();
+      return;
+    }
+    // CEF paints the document. A navigation changes the toolbar and tab
+    // row, so leave the rest of the native surface alone.
+    if (!fullscreen_) {
+      const RECT bar{Px(left_), 0, Px(width_), Px(top_ + 1)};
+      InvalidateRect(window_, &bar, FALSE);
+    }
   }
   if (fullscreen_) return;
   // The hit map includes exactly the visible rows and pin tiles, even after
@@ -651,6 +668,12 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
         SetPanel(P::None);
       return 0;
     }
+    case kAttachFirst:
+      if (auto t = Get(std::exchange(firstToAttach_, 0)); t && !t->web && !t->closing && !shuttingDown_) {
+        Load(*t);
+        if (Foreground(t->id) && !Typing()) FocusPage();
+      }
+      return 0;
     case kContinueLaunch:
       batchQueued_ = false;
       DrainStartup();

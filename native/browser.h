@@ -31,6 +31,7 @@ constexpr UINT kFinalize = WM_APP + 4;
 constexpr UINT kDataCleared = WM_APP + 5;
 constexpr UINT kIconReady = WM_APP + 6;
 constexpr UINT kContinueLaunch = WM_APP + 7;
+constexpr UINT kAttachFirst = WM_APP + 8;
 constexpr UINT kPulse = 101, kSave = 102, kNotice = 103, kDrain = 104, kPrepare = 105;
 constexpr int kMaxTabs = 500;
 constexpr int kSpare = -1;
@@ -385,7 +386,8 @@ class Browser {
   void CloseSurfaces();
   void Navigate(const Text& destination);
   void Go(HWND input);
-  void Activate(int id, bool focus = true);
+  Tab* SelectTab(int id);
+  void Activate(int id);
   void SwitchSpace(int space);
   int Choose(int from, int space, TabChoice action) const;
   void RequestClose(int id);
@@ -440,6 +442,7 @@ class Browser {
     CefRefPtr<CefWindow> window;
     CefRefPtr<CefBrowserView> shown;
     bool Ensure(HWND parent, const RECT& area);
+    void Show(bool preserveFocus);
   };
   std::array<Surface, 2> surfaces_;
   TabList tabs_;
@@ -449,6 +452,7 @@ class Browser {
   std::vector<Link> favorites_, quick_;
   std::vector<SearchLink> history_;
   ULONGLONG launchTime_ = 0, saveDue_ = 0, lastLaunchPaint_ = 0;
+  int firstToAttach_ = 0;
   bool batchQueued_ = false;
   std::deque<int> startup_;
   std::deque<SessionTab> undo_;
