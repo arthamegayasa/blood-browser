@@ -12,9 +12,9 @@ A Windows desktop browser for working with many tabs. Its [Blood](https://github
 
 When you reopen a session, Blood loads the selected page first. Other pages wait for you to switch to them. Press Ctrl+E to find a tab across workspaces or Ctrl+K to search tabs, history, bookmarks and commands.
 
-In three Windows trials with 20 saved tabs on 20 simulated local sites, Blood's median time to the first visible page was **492 ms**. Chrome took 532 ms and Edge took 515 ms. Before switching, Blood had loaded one page, Chrome 18 and Edge 13. On the first pass, the median switch took 61 ms in Blood, 15 ms in Chrome and 18 ms in Edge.
+In three Windows trials with 20 saved tabs on 20 simulated local sites, Blood's median time to the first visible page after restart was **495 ms**. Chrome took 529 ms and Edge took 526 ms. Before switching, Blood had loaded one page, Chrome 18 and Edge 16. On the first pass, the median switch took 60 ms in Blood, 15 ms in Chrome and 18 ms in Edge.
 
-Once all 20 pages had loaded in a fresh profile, Blood used **290 MiB** of private RAM on one site and **417 MiB** across 20 sites. Only the one-site result was lower than both other browsers. With **100 pages** from one site loaded, Blood used 954 MiB, Chrome 1,585 MiB and Edge 1,544 MiB. Chrome and Edge both scored higher on Speedometer 3.1. See the [full measurements and limits](docs/performance.md) for the workloads, sample ranges and Speedometer scores.
+With **100 pages** from one site loaded, Blood used 955 MiB of private RAM, Chrome 1,572 MiB and Edge 1,534 MiB. Across 20 different sites, Blood used 415 MiB, Chrome 402 MiB and Edge 384 MiB. Chrome and Edge both scored higher on Speedometer 3.1. See the [full measurements and limits](docs/performance.md) for the workloads, sample ranges and Speedometer scores.
 
 ## Build and run
 
