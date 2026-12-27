@@ -4,6 +4,7 @@
 #include <shlobj.h>
 
 #include "include/cef_sandbox_win.h"
+#include "profile.h"
 #include "pulse.h"
 
 namespace blood {
@@ -54,6 +55,12 @@ class App final : public CefApp, public CefBrowserProcessHandler {
     }
     auto passed = CefCommandLine::CreateCommandLine();
     passed->InitFromString(GetCommandLineW());
+    // The singleton forwards this sanitized command line to the first window.
+    // Keep external switches disabled and preserve only validated URL arguments.
+    CefCommandLine::ArgumentList args;
+    passed->GetArguments(args);
+    for (const auto& arg : args)
+      if (WebUrl(arg.ToWString())) line->AppendArgument(arg);
     if (!passed->HasSwitch("blood-profile")) return;
     if (passed->GetSwitchValue("disable-features") == "CalculateNativeWinOcclusion")
       line->AppendSwitchWithValue("disable-features", "CalculateNativeWinOcclusion");
@@ -80,8 +87,9 @@ class App final : public CefApp, public CefBrowserProcessHandler {
   IMPLEMENT_REFCOUNTING(App);
 };
 
-int Run(HINSTANCE instance, void* sandbox, const Launch& options) {
-  if (!options.profile.is_absolute() || options.profile.native().starts_with(L"\\\\")) return 2;
+int Run(HINSTANCE instance, void* sandbox, Launch options) {
+  options.profile = LocalProfile(options.profile);
+  if (options.profile.empty()) return 2;
   std::error_code ec;
   std::filesystem::create_directories(options.profile, ec);
   if (ec) return 3;

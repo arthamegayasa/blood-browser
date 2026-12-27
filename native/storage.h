@@ -1,5 +1,6 @@
 #pragma once
 
+#include <climits>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -39,7 +40,7 @@ class Storage {
 
   bool SetBookmark(const Link& link, bool saved) noexcept;
   bool IsBookmarked(const std::wstring& url) noexcept;
-  std::vector<Link> Bookmarks(int limit = 500) noexcept;
+  std::vector<Link> Bookmarks(int limit = INT_MAX) noexcept;
 
   bool Visit(const Link& link) noexcept;
   std::vector<Link> History(int limit = 500) noexcept;

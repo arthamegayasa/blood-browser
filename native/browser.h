@@ -26,6 +26,9 @@ constexpr UINT kFinalize = WM_APP + 4;
 constexpr UINT kPulse = 101, kSave = 102, kNotice = 103, kDrain = 104;
 constexpr int kMaxTabs = 500;
 constexpr int kSpare = -1;
+constexpr std::array kWorkspaces{L"Personal", L"Focus", L"Research"};
+constexpr int kLastWorkspace = static_cast<int>(kWorkspaces.size()) - 1;
+enum class TabChoice : uint32_t { Next, Previous, AfterClose, FirstInWorkspace };
 
 struct Launch {
   std::filesystem::path profile;
@@ -107,7 +110,7 @@ enum class Action {
 };
 
 struct Shield {
-  std::atomic_bool enabled{true};
+  std::atomic_bool enabled{false};
   std::atomic_int blocked{0};
 };
 
@@ -117,6 +120,12 @@ struct SiteIcon {
   std::vector<uint8_t> pixels;
 };
 
+struct MediaProbe {
+  int player = 0, audio = 0, document = 0;
+  bool safe = true;
+  bool Pending() const { return player || audio || document; }
+};
+
 struct Tab {
   int id;
   SessionTab page;
@@ -124,10 +133,12 @@ struct Tab {
   CefRefPtr<CefRegistration> observer;
   std::shared_ptr<SiteIcon> icon;
   double progress = 0;
-  bool creating = false, loading = false, back = false, forward = false;
-  bool capturing = false, frozen = false, checking = false, muted = false;
-  bool closing = false;
-  int lifeRequest = 0;
+  bool creating = false, loading = false, committed = false, back = false, forward = false;
+  bool capturing = false, frozen = false, muted = false;
+  MediaProbe probe;
+  int transition = 0;
+  bool wantFrozen = false, requestedFrozen = false;
+  bool closing = false, attachment = false;
   ULONGLONG idleSince = 0;
   Text error;
   explicit Tab(int key, SessionTab record) : id(key), page(std::move(record)) {}
@@ -225,6 +236,7 @@ class Browser {
   void ToggleFullscreen();
   void Bookmark();
   void StartTabs(const Launch& launch);
+  void ScheduleStartup();
   void DrainStartup();
   void PrepareRenderer();
   bool Save();
@@ -235,12 +247,13 @@ class Browser {
   void Go(HWND input);
   void Activate(int id, bool focus = true);
   void SwitchSpace(int space);
-  int Choose(int from, int space, int action) const;
+  int Choose(int from, int space, TabChoice action) const;
   void RequestClose(int id);
   void Remove(int id);
   void Exit();
   void ContinueExit();
   void Freeze(Tab& tab);
+  uint32_t SleepProtection(const Tab& tab) const;
   void Resume(Tab& tab);
   void SetCaption();
   void PositionTabs();
@@ -248,6 +261,7 @@ class Browser {
   int Index(int id) const;
   int Workspace() const;
   RECT PageRect(int id) const;
+  RECT HomeSearchRect() const;
   int Px(int dip) const { return MulDiv(dip, dpi_, 96); }
   int Dip(int px) const { return MulDiv(px, 96, dpi_); }
   const Hit* HitTest(POINT p) const;
@@ -266,7 +280,6 @@ class Browser {
   bool tabBookmarked_ = false;
   int engine_ = 0, sleepMode_ = 1, active_ = 0, split_ = 0, nextId_ = 0;
   int tabOffset_ = 0, panelOffset_ = 0, selected_ = 0, hover_ = -1;
-  int nextRequest_ = 100;
   int left_ = 0, top_ = 0, barY_ = 0, pane_ = 0;
   int visibleRows_ = 0, visibleTabs_ = 0;
   int minute_ = -1;
@@ -291,5 +304,5 @@ class Browser {
 
 CefRefPtr<CefClient> MakeClient(Browser& owner, std::shared_ptr<int> key);
 void SetLifecycle(Tab& tab, bool frozen);
-void ProbeMedia(Browser& owner, Tab& tab, int request);
+void ProbeMedia(Browser& owner, Tab& tab);
 }  // namespace blood

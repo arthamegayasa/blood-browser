@@ -1,5 +1,6 @@
 """Scope launch, measurements, commands and teardown to one isolated Windows job."""
 import ctypes as ct
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -38,6 +39,17 @@ def version(path):
     info = win32api.GetFileVersionInfo(str(path), "\\")
     hi, lo = info["FileVersionMS"], info["FileVersionLS"]
     return f"{hi >> 16}.{hi & 65535}.{lo >> 16}.{lo & 65535}"
+
+
+def blood_build():
+    release = executable("Blood").parent
+    return {
+        "cef_version": version(release / "libcef.dll"),
+        "blood_dll_sha256": {
+            name: hashlib.sha256((release / name).read_bytes()).hexdigest()
+            for name in ("Blood.dll", "pulse.dll")
+        },
+    }
 
 
 class Counters(ct.Structure):

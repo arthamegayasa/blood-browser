@@ -12,6 +12,7 @@ import win32process
 import win32event
 import win32api
 import win32security
+from win32com.client import GetObject
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmarks"))
 from compare import Browser, WORK, workload
@@ -190,18 +191,24 @@ class DesktopTests(unittest.TestCase):
                         levels.append(win32process.GetWindowThreadProcessId(hwnd)[1])
                 win32gui.EnumChildWindows(app.window, collect, None)
                 self.assertTrue(levels)
-                integrity = []
+                wmi = GetObject(r"winmgmts:root\cimv2")
+                renderers = []
                 for pid in app.pids():
                     process = win32api.OpenProcess(win32con.PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+                    self.assertTrue(win32job.IsProcessInJob(process, app.job))
+                    args = wmi.Get(f'Win32_Process.Handle="{pid}"').CommandLine
+                    if "--type=renderer" not in (args or "").split():
+                        process.Close()
+                        continue
                     token = win32security.OpenProcessToken(process, win32con.TOKEN_QUERY)
                     sid = win32security.GetTokenInformation(token, win32security.TokenIntegrityLevel)
                     if isinstance(sid, tuple):
                         sid = sid[0]
-                    integrity.append(sid.GetSubAuthority(sid.GetSubAuthorityCount()-1))
+                    renderers.append(sid.GetSubAuthority(sid.GetSubAuthorityCount()-1))
                     token.Close()
                     process.Close()
-                # At least one child is in the untrusted integrity tier.
-                self.assertIn(0, integrity)
+                self.assertTrue(renderers, "No Chromium renderer identified in the test job")
+                self.assertEqual(set(renderers), {0}, "Every renderer must run at untrusted integrity")
                 app.close()
 
 

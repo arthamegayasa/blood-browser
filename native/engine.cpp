@@ -99,7 +99,8 @@ class Client final : public CefClient,
 
   bool OnBeforeUnloadDialog(Web web, const CefString&, bool reload,
                             CefRefPtr<CefJSDialogCallback> callback) override {
-    const auto host = Host(web->GetMainFrame()->GetURL().ToWString());
+    const auto frame = web->GetMainFrame();
+    const auto host = frame ? Host(frame->GetURL().ToWString()) : L"this page";
     const Text question = (reload ? L"Reload " : L"Leave ") + host + L"? Changes you made may not be saved.";
     const bool leave = MessageBoxW(owner_.window(), question.c_str(), L"Leave this page?",
                                    MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) == IDYES;
@@ -171,7 +172,9 @@ class Client final : public CefClient,
   void OnRenderProcessTerminated(Web, TerminationStatus, int, const CefString&) override {
     if (auto t = owner_.Get(id_)) {
       t->error = L"This tab stopped unexpectedly";
-      t->loading = t->checking = t->frozen = false;
+      t->loading = t->frozen = t->wantFrozen = false;
+      t->transition = 0;
+      t->probe = {};
       owner_.Layout();
     }
   }
@@ -217,7 +220,12 @@ class Client final : public CefClient,
   }
   void OnLoadingStateChange(Web, bool loading, bool back, bool forward) override {
     if (auto t = owner_.Get(id_)) {
-      if (loading) t->progress = 0;
+      if (loading) {
+        t->progress = 0;
+        t->committed = false;
+        t->probe = {};
+        if (t->frozen || t->transition) SetLifecycle(*t, false);
+      }
       t->loading = loading;
       t->back = back;
       t->forward = forward;
@@ -227,16 +235,22 @@ class Client final : public CefClient,
   }
   void OnLoadStart(Web, CefRefPtr<CefFrame> frame, TransitionType) override {
     if (frame->IsMain()) {
-      if (auto t = owner_.Get(id_); t && !t->error.empty()) {
-        t->error.clear();
-        owner_.Layout();
+      if (auto t = owner_.Get(id_)) {
+        t->committed = true;
+        t->attachment = false;
+        if (!t->error.empty()) {
+          t->error.clear();
+          owner_.Layout();
+        }
       }
     }
   }
   void OnLoadError(Web, CefRefPtr<CefFrame> frame, ErrorCode code, const CefString& why,
                    const CefString& url) override {
-    if (!frame->IsMain() || code == ERR_ABORTED) return;
+    if (!frame->IsMain()) return;
     if (auto t = owner_.Get(id_)) {
+      t->committed = false;
+      if (code == ERR_ABORTED) return;
       t->error = why.ToWString();
       if (WebUrl(url.ToWString())) owner_.AddressChanged(id_, url.ToWString());
       owner_.Layout();
@@ -255,8 +269,14 @@ class Client final : public CefClient,
   void OnFindResult(Web, int, int count, const CefRect&, int active, bool final) override {
     if (final) owner_.FindResult(id_, active, count);
   }
-  bool OnBeforeDownload(Web, CefRefPtr<CefDownloadItem>, const CefString&,
+  bool OnBeforeDownload(Web, CefRefPtr<CefDownloadItem> item, const CefString&,
                         CefRefPtr<CefBeforeDownloadCallback> callback) override {
+    if (auto t = owner_.Get(id_);
+        t && item->IsValid() &&
+        (t->page.url == item->GetOriginalUrl().ToWString() || t->page.url == item->GetURL().ToWString())) {
+      t->attachment = true;
+      owner_.SaveSoon();
+    }
     // Ask for a destination on every download. Never auto-open downloaded files.
     callback->Continue(CefString(), true);
     return true;
@@ -279,13 +299,51 @@ class Client final : public CefClient,
 class MediaCheck final : public CefDevToolsMessageObserver {
  public:
   MediaCheck(Browser& owner, int id) : owner_(owner), id_(id) {}
+  void OnDevToolsEvent(Web, const CefString& method, const void*, size_t) override {
+    auto t = owner_.Get(id_);
+    if (t && t->probe.Pending() &&
+        (method == "Media.playerCreated" || method == "Media.playersCreated" ||
+         method == "WebAudio.contextCreated"))
+      t->probe.safe = false;
+  }
+  void OnDevToolsAgentDetached(Web) override {
+    if (auto t = owner_.Get(id_)) {
+      t->probe = {};
+      t->transition = 0;
+      t->wantFrozen = false;
+    }
+  }
   void OnDevToolsMethodResult(Web, int request, bool success, const void* data, size_t size) override {
     auto t = owner_.Get(id_);
-    if (!t || !t->checking || request != t->lifeRequest) return;
-    auto json = success ? CefParseJSON(data, size, JSON_PARSER_RFC) : nullptr;
-    auto object = json && json->GetType() == VTYPE_DICTIONARY ? json->GetDictionary() : nullptr;
-    auto result = object ? object->GetDictionary("result") : nullptr;
-    owner_.MediaResult(id_, result && result->GetType("value") == VTYPE_BOOL && result->GetBool("value"));
+    if (!t || !t->web || !request) return;
+    if (request == t->transition) {
+      t->transition = 0;
+      if (success) {
+        t->frozen = t->requestedFrozen;
+        // The user may have switched to this page while freeze was in flight.
+        if (t->frozen != t->wantFrozen) SetLifecycle(*t, t->wantFrozen);
+      } else {
+        t->wantFrozen = false;
+        t->idleSince = GetTickCount64();
+      }
+      owner_.Redraw();
+      return;
+    }
+    auto& probe = t->probe;
+    if (request == probe.player)
+      probe.player = 0;
+    else if (request == probe.audio)
+      probe.audio = 0;
+    else if (request == probe.document) {
+      probe.document = 0;
+      auto json = success ? CefParseJSON(data, size, JSON_PARSER_RFC) : nullptr;
+      auto object = json && json->GetType() == VTYPE_DICTIONARY ? json->GetDictionary() : nullptr;
+      auto result = object ? object->GetDictionary("result") : nullptr;
+      if (!result || result->GetType("value") != VTYPE_BOOL || !result->GetBool("value")) probe.safe = false;
+    } else
+      return;
+    if (!success) probe.safe = false;
+    if (!probe.Pending()) owner_.MediaResult(id_, probe.safe);
   }
 
  private:
@@ -299,23 +357,43 @@ CefRefPtr<CefClient> MakeClient(Browser& owner, std::shared_ptr<int> key) {
   return new Client(owner, std::move(key));
 }
 
-void ProbeMedia(Browser& owner, Tab& t, int request) {
+void ProbeMedia(Browser& owner, Tab& t) {
   auto host = t.web->GetHost();
   if (!t.observer) t.observer = host->AddDevToolsMessageObserver(new MediaCheck(owner, t.id));
+  if (!t.observer) return;
   auto args = CefDictionaryValue::Create();
-  args->SetString("expression",
-                  "document.hidden && !window.frames.length && !document.pictureInPictureElement && "
-                  "!navigator.mediaSession?.playbackState?.includes('playing') && "
-                  "Array.from(document.querySelectorAll('audio,video')).every(m=>m.paused||m.ended)");
+  args->SetString("expression", R"JS((() => {
+    if (!document.hidden || window.frames.length || document.pictureInPictureElement ||
+        navigator.mediaSession?.playbackState === 'playing') return false;
+    const idle = root => {
+      for (const node of root.querySelectorAll('*')) {
+        if (node instanceof HTMLMediaElement && !node.paused && !node.ended) return false;
+        if (node.shadowRoot && !idle(node.shadowRoot)) return false;
+      }
+      return true;
+    };
+    return idle(document);
+  })())JS");
   args->SetBool("returnByValue", true);
-  t.checking = true;
-  t.lifeRequest = request;
-  if (!host->ExecuteDevToolsMethod(request, "Runtime.evaluate", args)) t.checking = false;
+  // Listen only for the duration of this check. A player may be detached
+  // from the DOM, and Web Audio may not have an HTML media element at all.
+  auto& probe = t.probe;
+  probe = {};
+  probe.player = host->ExecuteDevToolsMethod(0, "Media.enable", nullptr);
+  probe.audio = host->ExecuteDevToolsMethod(0, "WebAudio.enable", nullptr);
+  probe.document = host->ExecuteDevToolsMethod(0, "Runtime.evaluate", args);
+  host->ExecuteDevToolsMethod(0, "Media.disable", nullptr);
+  host->ExecuteDevToolsMethod(0, "WebAudio.disable", nullptr);
+  if (!probe.player || !probe.audio || !probe.document) owner.MediaResult(t.id, false);
 }
 
 void SetLifecycle(Tab& tab, bool frozen) {
+  tab.wantFrozen = frozen;
+  if (tab.transition || tab.frozen == frozen) return;
   auto params = CefDictionaryValue::Create();
   params->SetString("state", frozen ? "frozen" : "active");
-  if (tab.web->GetHost()->ExecuteDevToolsMethod(0, "Page.setWebLifecycleState", params)) tab.frozen = frozen;
+  tab.requestedFrozen = frozen;
+  tab.transition = tab.web->GetHost()->ExecuteDevToolsMethod(0, "Page.setWebLifecycleState", params);
+  if (!tab.transition) tab.wantFrozen = false;
 }
 }  // namespace blood

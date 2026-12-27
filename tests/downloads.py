@@ -1,5 +1,6 @@
 """Real link and attachment tests on a private Windows desktop."""
 import ctypes
+import sqlite3
 import time
 import unittest
 
@@ -100,6 +101,26 @@ class DownloadTests(unittest.TestCase):
                     wait_title(app, "Workspace 1" if index else "Local source")
                     self.assertEqual(text(app), pages.urls[index])
                 app.close()
+
+    def test_cancelled_direct_download_does_not_create_a_history_entry(self):
+        with workload(1) as (folder, pages):
+            pages.RequestHandlerClass = AttachmentHandler
+            attachment = pages.urls[0].rsplit("/", 1)[0] + "/payload"
+            with Browser("Blood", folder, [attachment]) as app:
+                ready(app)
+                dlg = until(lambda: save_dialog(app), message="Missing download prompt")
+                time.sleep(.35)
+                button = win32gui.GetDlgItem(dlg, win32con.IDCANCEL)
+                win32gui.PostMessage(button, win32con.BM_CLICK, 0, 0)
+                until(lambda: not win32gui.IsWindow(dlg))
+                time.sleep(.35)
+                app.close()
+            db = sqlite3.connect(folder / "browser.sqlite3")
+            try:
+                self.assertEqual(db.execute("SELECT url FROM history").fetchall(), [])
+                self.assertNotIn((attachment,), db.execute("SELECT url FROM session").fetchall())
+            finally:
+                db.close()
 
     def test_attachment_save_as_uses_explicit_destination_and_preserves_bytes(self):
         with workload(1) as (folder, pages):

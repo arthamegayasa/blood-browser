@@ -90,9 +90,13 @@ def build_native():
 
     with ThreadPoolExecutor(max_workers=JOBS) as pool:
         objs = list(pool.map(compile_one, sorted(src.glob("*.cpp"))))
-    run(LLVM / "lld-link.exe", "/dll", "/subsystem:windows", "/opt:ref", "/opt:icf",
+    libs = [OUT / "pulse.lib", OUT / "cef_wrapper.lib", CEF / "Release/libcef.lib"]
+    dll = OUT / "Blood.dll"
+    if dll.exists() and all(src.stat().st_mtime_ns <= dll.stat().st_mtime_ns for src in [*objs, *libs]):
+        return
+    run(LLVM / "lld-link.exe", "/dll", "/brepro", "/subsystem:windows", "/opt:ref", "/opt:icf",
         "/dynamicbase", "/nxcompat", "/highentropyva", f"/out:{OUT / 'Blood.dll'}", *objs,
-        OUT / "pulse.lib", OUT / "cef_wrapper.lib", CEF / "Release/libcef.lib",
+        *libs,
         *[lib + ".lib" for lib in ("kernel32", "user32", "shell32", "advapi32", "ole32",
           "comctl32", "crypt32", "delayimp", "gdi32", "rpcrt4", "shlwapi", "wintrust",
           "ws2_32", "winsqlite3", "dwmapi", "d2d1", "dwrite", "windowscodecs", "uuid",

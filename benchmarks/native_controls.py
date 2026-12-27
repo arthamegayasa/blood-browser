@@ -1,7 +1,6 @@
 """Time native controls and first page after a real 100-tab restart."""
 import argparse
 import ctypes
-import hashlib
 import json
 from statistics import median
 import time
@@ -12,7 +11,7 @@ import win32gui
 import win32process
 
 from compare import Browser, CLOCK, ROOT, WORK, workload
-from windows import executable, version
+from windows import blood_build, executable, version
 
 USER = ctypes.WinDLL("user32", use_last_error=True)
 
@@ -103,8 +102,7 @@ def main():
     if args.trials < 1 or not 2 <= args.tabs <= 100:
         parser.error("Use at least one trial and 2-100 tabs.")
     app = executable("Blood")
-    report = {"version": version(app), "settings": vars(args), "runs": [],
-              "blood_dll_sha256": hashlib.sha256(app.with_suffix(".dll").read_bytes()).hexdigest()}
+    report = {"version": version(app), "settings": vars(args), "runs": [], **blood_build()}
     for _ in range(args.trials):
         run = sample(args.tabs)
         print(run, flush=True)

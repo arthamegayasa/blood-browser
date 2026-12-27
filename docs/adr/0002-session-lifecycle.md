@@ -4,7 +4,7 @@ Accepted 2026-12-27
 
 ## Decision
 
-Record a bounded session in SQLite using a transaction and a write-ahead log. Debounce saves for 250 ms and flush on normal exit. Keep the previous commit if a write fails. Preserve a saved session when a later invocation supplies new URLs, subject to the 500-tab ceiling.
+Record a bounded session in SQLite using a transaction and a write-ahead log. Batch saves for 250 ms from the first change and flush on normal exit. Further edits do not reset the timer, so activity cannot postpone a save indefinitely. Keep the previous commit if a write fails. Preserve a saved session when a later invocation supplies new URLs, subject to the 500-tab ceiling.
 
 Select the saved active tab at launch and fetch only that document. Explicitly supplied URLs are all loaded, in batches, with priority for the first view. A single blank renderer can serve the next deferred tab under normal memory conditions. It never needs the destination URL before user activation. Distinct sites can use distinct renderer processes even after Chromium passes the process budget.
 

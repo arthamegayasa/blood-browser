@@ -20,10 +20,11 @@ int Browser::Workspace() const {
   return i < 0 ? 0 : tabs_[i]->page.workspace;
 }
 
-int Browser::Choose(int from, int space, int action) const {
+int Browser::Choose(int from, int space, TabChoice action) const {
   std::vector<uint32_t> spaces;
-  for (auto& tab : tabs_) spaces.push_back(tab->page.workspace);
-  const auto pos = bb_choose_tab(spaces.data(), spaces.size(), Index(from), space, action);
+  for (auto& tab : tabs_) spaces.push_back(tab->closing ? UINT32_MAX : tab->page.workspace);
+  const auto pos =
+      bb_choose_tab(spaces.data(), spaces.size(), Index(from), space, static_cast<uint32_t>(action));
   return !blood_last_trap_code() && pos && pos <= tabs_.size() ? tabs_[pos - 1]->id : 0;
 }
 
@@ -32,10 +33,10 @@ void Browser::StartTabs(const Launch& launch) {
   dark_ = store_.Setting(L"dark", L"1") == L"1";
   horizontal_ = store_.Setting(L"horizontal") == L"1";
   artwork_ = store_.Setting(L"artwork", L"1") == L"1";
-  shield->enabled = store_.Setting(L"shield", L"1") == L"1";
+  shield->enabled = store_.Setting(L"shield") == L"1";
   engine_ = std::clamp(_wtoi(store_.Setting(L"engine").c_str()), 0, 2);
   sleepMode_ = std::clamp(_wtoi(store_.Setting(L"sleep", L"1").c_str()), 0, 2);
-  favorites_ = store_.Bookmarks();
+  favorites_ = store_.Bookmarks(15);
   quick_ = {{L"https://www.google.com/", L"Google"},
             {L"https://www.youtube.com/", L"YouTube"},
             {L"https://github.com/", L"GitHub"},
@@ -67,7 +68,7 @@ void Browser::StartTabs(const Launch& launch) {
   const int index = std::clamp(session.active, 0, static_cast<int>(session.tabs.size()) - 1);
   for (auto& record : session.tabs) {
     if (!record.url.empty() && !WebUrl(record.url)) record = {};
-    record.workspace = std::clamp(record.workspace, 0, 2);
+    record.workspace = std::clamp(record.workspace, 0, kLastWorkspace);
     Add(std::move(record), false, false);
   }
   Activate(tabs_[index]->id, false);
@@ -75,13 +76,17 @@ void Browser::StartTabs(const Launch& launch) {
     if (tabs_[i]->id != active_ && bb_initial_state(static_cast<uint32_t>(i), index, i < restoredCount))
       startup_.push_back(tabs_[i]->id);
   }
+  ScheduleStartup();
+  if (Active()->page.url.empty()) SetFocus(search_);
+}
+
+void Browser::ScheduleStartup() {
   if (!startup_.empty()) {
     launchTime_ = GetTickCount64();
     // Coalesce renderer starts into short batches instead of creating a
     // replacement renderer in every navigation callback.
     SetTimer(window_, kDrain, 50, nullptr);
   }
-  if (Active()->page.url.empty()) SetFocus(search_);
 }
 
 void Browser::DrainStartup() {
@@ -109,7 +114,20 @@ void Browser::Relaunch(const std::vector<Text>& urls) {
   if (shuttingDown_ || !window_) return;
   if (IsIconic(window_)) ShowWindow(window_, SW_RESTORE);
   SetForegroundWindow(window_);
-  for (auto& url : urls) QueueURL(url, false);
+  const int space = Workspace();
+  int first = 0;
+  for (const auto& url : urls) {
+    const int id = Add({url, {}, false, space}, false, false);
+    if (!id) break;
+    if (!first)
+      first = id;
+    else
+      startup_.push_back(id);
+  }
+  if (first) {
+    Activate(first);
+    ScheduleStartup();
+  }
 }
 
 void Browser::QueueURL(const Text& url, bool background) {
@@ -199,7 +217,7 @@ void Browser::Activate(int id, bool focus) {
 
 void Browser::SwitchSpace(int space) {
   if (space == Workspace()) return;
-  int id = Choose(active_, space, 3);
+  int id = Choose(active_, space, TabChoice::FirstInWorkspace);
   if (id)
     Activate(id);
   else
@@ -265,7 +283,8 @@ void Browser::AddressChanged(int id, const Text& url) {
 void Browser::Loaded(int id) {
   auto t = Get(id);
   if (t && !shuttingDown_ && !t->closing && t->error.empty() && WebUrl(t->page.url)) {
-    if (!store_.Visit({t->page.url, DisplayName(t->page)})) Notify(L"Could not save history");
+    if (t->committed && !store_.Visit({t->page.url, DisplayName(t->page)})) Notify(L"Could not save history");
+    t->committed = false;
     if (Visible(id)) PrepareRenderer();
   }
 }
@@ -308,7 +327,11 @@ bool Browser::Save() {
   if (restoring_) {
     for (auto& t : tabs_) {
       if (t->id == active_) session.active = static_cast<int>(session.tabs.size());
-      session.tabs.push_back(t->page);
+      // A direct download is not a document. Do not repeat it on restart.
+      if (t->attachment)
+        session.tabs.push_back({{}, {}, false, t->page.workspace});
+      else
+        session.tabs.push_back(t->page);
     }
   }
   if (store_.SaveSession(session)) return true;
@@ -351,21 +374,28 @@ void Browser::Remove(int id) {
     return;
   }
   const auto record = tabs_[index]->page;
-  if (!record.url.empty()) {
+  if (!record.url.empty() && !tabs_[index]->attachment) {
     undo_.push_front(record);
     if (undo_.size() > 30) undo_.pop_back();
   }
-  const int next = split_ && active_ == id ? split_ : Choose(id, record.workspace, 2);
+  const auto other = Get(split_);
+  const int next = other && !other->closing && active_ == id
+                       ? split_
+                       : Choose(id, record.workspace, TabChoice::AfterClose);
   if (split_ == id || active_ == id) split_ = 0;
   tabs_.erase(tabs_.begin() + index);
-  if (active_ == id) {
+  if (!Active() || Active()->closing) {
     active_ = 0;
-    if (next)
+    if (next && Get(next) && !Get(next)->closing)
       Activate(next);
-    else if (!tabs_.empty())
-      Activate(tabs_.front()->id);
-    else
-      Add({{}, {}, false, record.workspace}, true);
+    else {
+      const auto open =
+          std::find_if(tabs_.begin(), tabs_.end(), [](const auto& tab) { return !tab->closing; });
+      if (open != tabs_.end())
+        Activate((*open)->id);
+      else
+        Add({{}, {}, false, record.workspace}, true);
+    }
   } else {
     if (panel_ == Panel::Tabs || panel_ == Panel::Commands || panel_ == Panel::Performance) BuildRows();
     Layout();
@@ -418,7 +448,9 @@ void Browser::CancelExit(int id) {
   // Earlier pages that have already closed become deferred tabs.
   for (auto& tab : tabs_) {
     if (!tab->web) {
-      tab->loading = tab->checking = tab->frozen = false;
+      tab->loading = tab->frozen = tab->wantFrozen = false;
+      tab->transition = 0;
+      tab->probe = {};
       tab->back = tab->forward = false;
     }
     tab->closing = false;
@@ -427,18 +459,20 @@ void Browser::CancelExit(int id) {
   Activate(id);
 }
 
+uint32_t Browser::SleepProtection(const Tab& t) const {
+  return Visible(t.id) | (t.page.pinned << 1) | (t.loading << 2) | (t.capturing << 3) |
+         (Downloading(t.id) << 4) | (t.closing << 5) | (!t.error.empty() << 6);
+}
+
 void Browser::Freeze(Tab& t) {
-  if (t.web && !t.frozen && !t.checking && !Visible(t.id) && !t.loading && !t.capturing && !t.page.pinned &&
-      !Downloading(t.id) && !t.closing)
-    ProbeMedia(*this, t, ++nextRequest_);
+  if (t.web && !t.frozen && !t.probe.Pending() && !t.transition && !SleepProtection(t)) ProbeMedia(*this, t);
 }
 
 void Browser::MediaResult(int id, bool safe) {
   auto t = Get(id);
   if (!t) return;
-  t->checking = false;
-  if (safe && !Visible(id) && !t->page.pinned && !t->loading && !t->closing && !t->capturing &&
-      !Downloading(id)) {
+  t->probe = {};
+  if (safe && t->web && !SleepProtection(*t)) {
     SetLifecycle(*t, true);
     Redraw();
   } else
@@ -446,8 +480,8 @@ void Browser::MediaResult(int id, bool safe) {
 }
 
 void Browser::Resume(Tab& t) {
-  t.checking = false;
-  if (t.frozen && t.web) SetLifecycle(t, false);
+  t.probe = {};
+  if (t.web && (t.frozen || t.transition)) SetLifecycle(t, false);
   t.idleSince = GetTickCount64();
 }
 
@@ -464,17 +498,19 @@ void Browser::Tick() {
     RedrawPanel();
   }
   if (spare_) PrepareRenderer();
-  if (!sleepMode_) return;
   MEMORYSTATUSEX memory{};
   memory.dwLength = sizeof(memory);
   GlobalMemoryStatusEx(&memory);
   const auto millis = GetTickCount64();
   for (auto& tab : tabs_) {
     auto& t = *tab;
-    if (!t.web || t.frozen || t.checking) continue;
-    const uint32_t flags = Visible(t.id) | (t.page.pinned << 1) | (t.loading << 2) | (t.capturing << 3) |
-                           (Downloading(t.id) << 4);
-    if (bb_can_sleep(millis - t.idleSince, memory.dwMemoryLoad, flags, sleepMode_)) Freeze(t);
+    if (!t.web || t.probe.Pending() || t.transition) continue;
+    if (t.frozen) {
+      if (!t.wantFrozen || SleepProtection(t)) Resume(t);
+      continue;
+    }
+    if (sleepMode_ && bb_can_sleep(millis - t.idleSince, memory.dwMemoryLoad, SleepProtection(t), sleepMode_))
+      Freeze(t);
   }
 }
 }  // namespace blood

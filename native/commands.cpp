@@ -238,24 +238,40 @@ void Browser::BuildRows() {
     add(L"Print page", L"Ctrl+P", A::Print);
   }
   if (panel_ == P::Tabs || panel_ == P::Commands || panel_ == P::Performance) {
-    if (panel_ == P::Performance) {
-      int live = 0, sleeping = 0;
-      for (auto& t : tabs_) {
-        if (t->web) ++live;
-        if (t->frozen) ++sleeping;
-      }
-      add(std::to_wstring(live - sleeping) + L" awake    " + std::to_wstring(sleeping) + L" sleeping",
-          std::to_wstring(tabs_.size() - live) + L" tabs waiting to load", A::None);
-      add(L"Sleep inactive tabs", L"Skip pins, media, captures and downloads", A::Sleep);
-      add(L"Wake sleeping tabs", L"Keep deferred tabs unloaded", A::WakeAll);
-    }
+    int awake = 0, sleeping = 0, deferred = 0;
+    const auto start = items.size();
     for (const auto& t : tabs_) {
-      Text sub = !t->web          ? (t->page.url.empty() ? L"New tab" : L"Deferred")
-                 : t->frozen      ? L"Sleeping"
-                 : Visible(t->id) ? L"In view"
-                                  : L"Awake";
+      Text sub;
+      if (t->closing)
+        sub = L"Closing";
+      else if (t->page.url.empty())
+        sub = L"New tab";
+      else if (!t->error.empty())
+        sub = L"Unable to load";
+      else if (t->creating || t->loading)
+        sub = L"Loading";
+      else if (!t->web && std::find(startup_.begin(), startup_.end(), t->id) != startup_.end())
+        sub = L"Queued";
+      else if (!t->web) {
+        sub = L"Deferred";
+        ++deferred;
+      } else if (t->frozen) {
+        sub = L"Sleeping";
+        ++sleeping;
+      } else {
+        sub = Visible(t->id) ? L"In view" : L"Awake";
+        ++awake;
+      }
       if (!t->page.url.empty()) sub += L"  ·  " + t->page.url;
       add(DisplayName(t->page), sub, A::Activate, t->id);
+    }
+    if (panel_ == P::Performance) {
+      const auto summary = items.size();
+      add(std::to_wstring(awake) + L" awake    " + std::to_wstring(sleeping) + L" sleeping",
+          std::to_wstring(deferred) + L" tabs waiting to load", A::None);
+      add(L"Sleep inactive tabs", L"Skip pins, media, captures and downloads", A::Sleep);
+      add(L"Wake sleeping tabs", L"Keep deferred tabs unloaded", A::WakeAll);
+      std::rotate(items.begin() + start, items.begin() + summary, items.end());
     }
   }
   if (panel_ == P::Bookmarks || panel_ == P::Commands)
@@ -385,13 +401,13 @@ void Browser::SelectAction(A action, int param) {
       break;
     case A::Next:
     case A::Prev:
-      Activate(Choose(active_, space, action == A::Next ? 0 : 1));
+      Activate(Choose(active_, space, action == A::Next ? TabChoice::Next : TabChoice::Previous));
       break;
     case A::Workspace:
       SwitchSpace(param);
       break;
     case A::SendToSpace:
-      if (param >= 0 && param <= 2) {
+      if (param >= 0 && param <= kLastWorkspace) {
         t->page.workspace = param;
         split_ = 0;
         Activate(t->id);

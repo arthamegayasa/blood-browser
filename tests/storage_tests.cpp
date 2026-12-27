@@ -7,6 +7,7 @@
 #include <fstream>
 #include <stdexcept>
 
+#include "../native/profile.h"
 #include "../native/storage.h"
 
 namespace fs = std::filesystem;
@@ -17,6 +18,16 @@ namespace {
   do {                                                                   \
     if (!(condition)) throw std::runtime_error("Failed at " #condition); \
   } while (false)
+
+void profile_must_be_local(const fs::path& path) {
+  CHECK(LocalProfile(path) == path);
+  CHECK(LocalProfile(path.generic_wstring()) == path);
+  CHECK(LocalProfile(L"relative").empty());
+  CHECK(LocalProfile(L"//example.invalid/share/test").empty());
+  CHECK(LocalProfile(L"\\\\example.invalid\\share\\test").empty());
+  CHECK(LocalProfile(L"\\\\?\\UNC\\example.invalid\\share\\test").empty());
+  CHECK(LocalProfile(path.root_path()).empty());
+}
 
 void session_round_trip(const fs::path& path) {
   {
@@ -195,6 +206,7 @@ int wmain(int argc, wchar_t** argv) {
   try {
     const auto path = fs::path(argv[1]) / (L"Profile データ " + std::to_wstring(GetCurrentProcessId()));
     CHECK(fs::create_directory(path));
+    profile_must_be_local(path);
     session_round_trip(path);
     failed_update_preserves_session(path);
     bookmarks_are_unique(path);

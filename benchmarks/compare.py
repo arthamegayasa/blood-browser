@@ -16,7 +16,7 @@ import threading
 import time
 import uuid
 
-from windows import Browser, executable, version
+from windows import Browser, blood_build, executable, version
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / ".scratch" / "bench-work"
@@ -310,12 +310,7 @@ def main():
         "builds": {name: version(executable(name)) for name in args.browsers}, "runs": runs,
     }
     if "Blood" in args.browsers:
-        release = executable("Blood").parent
-        data["cef_version"] = version(release / "libcef.dll")
-        data["blood_dll_sha256"] = {
-            name: hashlib.sha256((release / name).read_bytes()).hexdigest()
-            for name in ("Blood.dll", "pulse.dll")
-        }
+        data.update(blood_build())
     print(output.relative_to(ROOT), flush=True)
     calibration = {name: calibrate(name, args.viewport) for name in args.browsers}
     if len({scale for _, scale in calibration.values()}) != 1:

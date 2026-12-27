@@ -107,8 +107,7 @@ void Browser::Paint(HDC print) {
         else
           c.Box(12, 62, left_ - 24, 39, 9, t.edit);
         c.Icon(0xE8B7, 20, 62, 28, 39, 15, t.sub);
-        c.TextAt(std::array<Text, 3>{L"Personal", L"Focus", L"Research"}[space], 54, 62, left_ - 96, 39, 14,
-                 t.text, 600);
+        c.TextAt(kWorkspaces[space], 54, 62, left_ - 96, 39, 14, t.text, 600);
         c.Icon(0xE70D, left_ - 44, 62, 28, 39, 12, t.sub);
 
         const bool add = u.HitArea(12, 112, left_ - 24, 36, A::NewTab);
@@ -211,9 +210,8 @@ void Browser::Paint(HDC print) {
     if (tab && tab->page.url.empty() && !split_) {
       const int available = height_ - top_;
       if (artwork_) c.Waves(left_, top_, area, available, dark_);
-      const int sy = top_ + std::max(145, available * 43 / 100);
-      const int box = std::min(590, area - 62);
-      const int bx = center - box / 2;
+      const auto search = HomeSearchRect();
+      const int sy = search.top, box = search.right - search.left, bx = search.left;
       SYSTEMTIME clock;
       GetLocalTime(&clock);
       wchar_t clockText[16]{}, date[96]{};

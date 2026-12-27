@@ -1,11 +1,19 @@
 """Guard user state across startup, split view and whole-window close."""
+import os
+import sqlite3
+import subprocess
 import time
 import unittest
+
+import win32event
+import win32job
+import win32process
+import win32service
 
 import win32con
 import win32gui
 
-from desktop import Browser, click, ready, text, title, until, user, wait_title, workload
+from desktop import Browser, click, enter, ready, text, title, until, user, wait_title, workload
 from downloads import click_link, save_dialog
 
 
@@ -15,7 +23,64 @@ def size(app):
     return width / scale, height / scale
 
 
+def second_launch(app, urls):
+    """Start the same profile on the initial private desktop, in its job."""
+    command = Browser("Blood", app.folder, urls).command()
+    startup = win32process.STARTUPINFO()
+    startup.lpDesktop = win32service.GetUserObjectInformation(app.desktop, win32con.UOI_NAME)
+    env = os.environ.copy()
+    env.update({key: str(app.folder / "temp") for key in ("TEMP", "TMP", "TMPDIR")})
+    process, thread, _, _ = win32process.CreateProcess(
+        command[0], subprocess.list2cmdline(command), None, None, False,
+        win32con.CREATE_SUSPENDED, env, str(app.folder), startup)
+    try:
+        try:
+            win32job.AssignProcessToJobObject(app.job, process)
+            win32process.ResumeThread(thread)
+        except Exception:
+            win32process.TerminateProcess(process, 1)
+            raise
+        if win32event.WaitForSingleObject(process, 8000) != win32event.WAIT_OBJECT_0:
+            raise AssertionError("Same-profile relaunch did not hand off its URLs")
+    finally:
+        thread.Close()
+        process.Close()
+
+
 class SessionTests(unittest.TestCase):
+    def test_relaunch_prioritizes_first_url_and_loads_the_whole_batch(self):
+        with workload(9) as (folder, pages):
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                second_launch(app, pages.urls)
+                pages.wait_all()
+                self.assertEqual(text(app), pages.urls[0])
+                app.next_tab()
+                wait_title(app, "Workspace 1")
+                app.close()
+
+    def test_old_bookmarks_remain_searchable(self):
+        with workload(1) as (folder, pages):
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                app.close()
+            db = sqlite3.connect(folder / "browser.sqlite3")
+            try:
+                with db:
+                    db.execute("INSERT INTO bookmarks VALUES (?,?)", (pages.urls[0], "Oldest bookmark"))
+                    db.executemany("INSERT INTO bookmarks VALUES (?,?)",
+                                   ((pages.urls[0] + f"#{i}", "More recent") for i in range(500)))
+            finally:
+                db.close()
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                _, h = size(app)
+                click(app, 75, h - 143)
+                enter(app, 12, "Oldest bookmark")
+                wait_title(app, "Workspace 0")
+                self.assertEqual(text(app), pages.urls[0])
+                app.close()
+
     def test_external_url_appends_to_saved_tabs(self):
         with workload(2) as (folder, pages):
             with Browser("Blood", folder, [pages.urls[0]]) as app:
@@ -80,8 +145,6 @@ class SessionTests(unittest.TestCase):
                         time.sleep(.2)
                         wait_title(app, "Editing")
                         self.assertEqual(text(app), pages.urls[0])
-                import win32event
-                import win32process
                 self.assertEqual(win32event.WaitForSingleObject(app.process, 5000), win32event.WAIT_OBJECT_0)
                 self.assertEqual(win32process.GetExitCodeProcess(app.process), 0)
 

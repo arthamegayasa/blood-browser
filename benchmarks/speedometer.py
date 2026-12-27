@@ -19,7 +19,7 @@ import win32gui
 import win32process
 
 import compare
-from windows import Browser, ROOT, executable, version
+from windows import Browser, ROOT, blood_build, executable, version
 
 REVISION = "1386415be8fef2f6b6bbdbe1828872471c5d802a"
 SHA256 = "e66df431922fd35d027d4efff047843eb4fe0bfa05d37fe4487b483f7149f076"
@@ -193,12 +193,7 @@ def main():
         "runs": runs, "complete": False, "trials": args.trials,
     }
     if "Blood" in args.browsers:
-        release = executable("Blood").parent
-        data["cef_version"] = version(release / "libcef.dll")
-        data["blood_dll_sha256"] = {
-            name: hashlib.sha256((release / name).read_bytes()).hexdigest()
-            for name in ("Blood.dll", "pulse.dll")
-        }
+        data.update(blood_build())
     output = WORK / time.strftime("results-%Y%m%d-%H%M%S.json")
     focus = set()
     for trial in range(1 if args.smoke else args.trials):

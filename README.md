@@ -50,7 +50,7 @@ Run `dist\Blood\Blood.exe` directly to use the normal profile under `%LOCALAPPDA
 - Right-click a tab to pin, duplicate, mute, close, copy its address or display it beside the current page. Middle-click closes a tab. Right-click a new-tab shortcut to replace it with a recent bookmark.
 - In **Performance**, inspect which tabs are awake, sleeping or waiting to load. **Settings** offers a balanced five-minute delay, a one-minute delay, or no automatic sleep. The balanced policy also shortens the delay when memory pressure is high.
 - DuckDuckGo is the default search provider. Switch to Google or Bing in **Settings**. Prefix a query with `?` to force a search. Use `!p` for PubMed, `!s` for Google Scholar, `!w` for Wikipedia, `!d` for DuckDuckGo, `!g` for Google and `!b` for Bing. Enter a publication identifier such as `PMID:1234567` or `doi:10.1000/182` for direct navigation.
-- Select the icon beside the address to check the current origin and connection. The shield toggles a small third-party tracker list. Search providers receive submitted queries. Local tab search does not need a network service.
+- Select the icon beside the address to check the current origin and connection. The shield enables an optional filter for a short list of third-party trackers. The filter starts off to preserve site compatibility. Search providers receive submitted queries. Local tab search does not need a network service.
 
 ## Data and limitations
 

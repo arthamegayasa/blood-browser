@@ -15,7 +15,7 @@ void Place(HWND wnd, int x, int y, int w, int h, bool show) {
     if (GetWindowLongPtrW(wnd, GWL_STYLE) & WS_VISIBLE) ShowWindow(wnd, SW_HIDE);
     return;
   }
-  if (x >= 0 && (GetWindowLongPtrW(wnd, GWL_STYLE) & WS_VISIBLE)) {
+  if (GetWindowLongPtrW(wnd, GWL_STYLE) & WS_VISIBLE) {
     RECT bounds;
     if (GetWindowRect(wnd, &bounds)) {
       MapWindowPoints(nullptr, GetParent(wnd), reinterpret_cast<POINT*>(&bounds), 2);
@@ -202,6 +202,14 @@ RECT Browser::PageRect(int id) const {
   return {Px(x), Px(y), Px(std::max(x + 1, right)), Px(std::max(y + 1, bottom))};
 }
 
+RECT Browser::HomeSearchRect() const {
+  const int area = width_ - left_ - pane_;
+  const int box = std::min(590, area - 62);
+  const int x = left_ + area / 2 - box / 2;
+  const int y = top_ + std::max(145, (height_ - top_) * 43 / 100);
+  return {x, y, x + box, y + 58};
+}
+
 void Browser::Layout() {
   if (!address_ || shuttingDown_) return;
   if (status_ && IsWindowVisible(status_)) ShowWindow(status_, SW_HIDE);
@@ -218,13 +226,11 @@ void Browser::Layout() {
   const int start = left_ + (rail ? 120 : 156);
   const int end = toolbarEnd - 116;
   Place(address_, Px(start + 36), Px(barY_ + 18), Px(end - start - 76), Px(21), !fullscreen_);
-  const int area = width_ - left_ - pane_;
-  int box = std::min(590, area - 62);
-  const int center = left_ + area / 2;
-  int y = top_ + std::max(145, (height_ - top_) * 43 / 100);
+  const auto search = HomeSearchRect();
+  const int box = search.right - search.left;
   const auto t = Active();
   bool home = t && t->page.url.empty() && !split_;
-  Place(search_, Px(center - box / 2 + 54), Px(y + 17), Px(box - 113), Px(26), home && box > 145);
+  Place(search_, Px(search.left + 54), Px(search.top + 17), Px(box - 113), Px(26), home && box > 145);
   Place(filter_, Px(width_ - pane_ + 28), Px(top_ + 66), Px(pane_ - 56), Px(21),
         panel_ != P::None && panel_ != P::Settings && panel_ != P::Performance);
   Place(find_, Px(left_ + 22), Px(top_ - 32), Px(std::min(300, width_ - left_ - 216)), Px(22), finding_);
@@ -389,7 +395,7 @@ LRESULT CALLBACK Browser::EditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UI
       }
       return 0;
     }
-    if (wp == 'A' && Down(VK_CONTROL)) {
+    if (wp == 'A' && Down(VK_CONTROL) && !Down(VK_SHIFT) && !Down(VK_MENU)) {
       SendMessageW(hwnd, EM_SETSEL, 0, -1);
       return 0;
     }
@@ -621,11 +627,10 @@ void Browser::Menu(A action, int id) {
   auto line = [&] { AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); };
   if (action == A::WorkMenu) {
     int n = 0;
-    for (auto label : {L"Personal", L"Focus", L"Research"}) item(label, A::Workspace, n++);
+    for (auto label : kWorkspaces) item(label, A::Workspace, n++);
     line();
     n = 0;
-    for (auto label : {L"Personal", L"Focus", L"Research"})
-      item(Text(L"Move active tab to ") + label, A::SendToSpace, n++);
+    for (auto label : kWorkspaces) item(Text(L"Move active tab to ") + label, A::SendToSpace, n++);
   } else if (action == A::MoreTabs && Get(id)) {
     auto t = Get(id);
     item(t->page.pinned ? L"Unpin tab" : L"Pin tab", A::Pin, id);
