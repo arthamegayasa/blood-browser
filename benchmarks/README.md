@@ -1,0 +1,62 @@
+# Windows browser comparison
+
+Use 64-bit Python 3.13 with `pywin32`, a current Windows 11 desktop, a release build of Blood under `dist/Blood/`, and locally installed Chrome and Edge. Start from the repository root. Use the same power plan and display configuration for all runs. Close heavy workloads and let the machine settle first.
+
+```powershell
+python -B -m unittest discover -s benchmarks
+python -B benchmarks/compare.py
+python -B benchmarks/compare.py --skip-single --sites 20
+python -B benchmarks/compare.py --tabs 100 --skip-single
+python -B benchmarks/native_controls.py
+```
+
+The default run rotates Blood, Chrome and Edge through first position across three trials. It takes several minutes. For a quick integration check, use the command below. Report performance from repeated trials using the defaults.
+
+```powershell
+python -B benchmarks/compare.py --browsers Blood --trials 1 --skip-single --settle 0.5 --seconds 0.5
+```
+
+Each invocation writes JSON in `.scratch/bench-work/` with version information, raw timings and per-scenario medians. A report is valid only when `complete` is true. Check `loaded_range` and the raw samples for spread before interpreting differences. The Blood executable carries the project version. The separate CEF version and DLL fingerprints distinguish the engine and local builds.
+
+## Protocol
+
+1. Before measurement, calibrate each browser's outer window to the same 1040 × 612 CSS pixel viewport. Require a maximum deviation of two pixels and identical device pixel ratios. For a smaller display, pass `--viewport WIDTH HEIGHT` to all comparisons. Disable Chromium's native window occlusion detection in every test browser so an inactive desktop can still render the selected page.
+2. Create a fresh profile and a separate Windows desktop for each launch. Only a clean restart reuses that profile. Start the test process suspended, attach a private Windows job object, then resume. The job scopes process counters and cleanup to the test. No global keyboard events, browser debugging ports or personal profiles are used.
+3. Open one synthetic document, then close normally with `WM_CLOSE`. Relaunch with saved tabs using Blood's normal session restoration or `--restore-last-session` in Chrome and Edge. Repeat with a new profile and 20 distinct URLs. The fixture is an uncached local HTML document with 160 sections, progress controls and a filter. The default shares a single loopback IP. The second command uses 20 distinct loopback IPs with identical content. Each listener binds only its assigned address. This separates repeated visits to a single site from the cost of many different sites. The third tab comparison scales the one-site workload to 100 distinct URLs.
+4. For the fresh URL launch, wait for every page to initialize. For the restart, wait for the first visible page and let each browser choose its own background loading policy. Allow four seconds to settle, then sample process CPU over five seconds and measure memory immediately afterward.
+5. On multi-tab runs, send the [native Next Tab command](https://github.com/chromium/chromium/blob/main/chrome/app/chrome_command_ids.h) to the identified trial window. After each newly visible page signals readiness, wait 120 ms before switching again. Require a full cycle through every distinct page and a return to the starting tab. Confirm all pages initialized by the end and require a clean browser exit. An error aborts the run.
+
+## Reading the results
+
+| JSON field | Interpretation |
+|---|---|
+| `first_visible_ms` | From just before process creation to the first matching local signal after the visible document loads and runs two animation frame callbacks. Includes job assignment and browser initialization. |
+| `rejected_frames` | Count of frame signals outside the calibrated viewport or scale. A resize schedules two new frame callbacks. Only a matching signal can stop the clock, including on tab switches. A persistent mismatch fails the run. |
+| `all_initialized_ms` | Time to the last page's load signal, including hidden pages. Omitted when some tabs are still deferred at sampling time. |
+| `loaded_at_sample` | Distinct pages that sent a load signal before memory sampling finished. The summary includes the median and range. |
+| `private_ws_mib` | Sum of resident private memory across the browser job, the primary RAM metric. Shared pages are excluded. |
+| `private_mib` | Private committed memory, including memory that may be paged out. |
+| `working_set_mib` | Sum of all working sets. Shared pages may be counted many times. |
+| `idle_cpu_machine_pct` | Job user plus kernel CPU seconds divided by elapsed seconds and the logical CPU count, expressed as a percentage of the machine. Deferred work may continue during this interval. |
+| `switch_ms` | From sending Next Tab to receiving the visible page's two-frame signal, including any deferred load. Each trial records a median and nearest-rank p95. The summary takes the median of those trial statistics. |
+| `window_px` | Outer dimensions reported by Windows after calibration. Browser controls take different amounts of space. |
+| `viewport_css` | Width and height reported by the first visible document. |
+| `device_pixel_ratio` | CSS pixel scale reported by the same document. |
+
+Memory counters use [PROCESS_MEMORY_COUNTERS_EX2](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex2). Windows job counters include child processes started inside the job. They exclude independent services and resources outside those processes, including some graphics memory.
+
+## Native controls
+
+`native_controls.py` creates 100 real tabs on a single loopback origin, closes the application normally, and launches it again. It records the first response to a Windows message from the visible main window and the first document's two-frame signal on both launches. The fields with the `fresh_` prefix describe the initial launch. The rest describe the restart. Then it opens tab search, filters to the last tab, confirms that selecting it loads the right page, and opens a new tab.
+
+The control durations include synchronous Win32 messages and a paint request. They exclude physical input, keyboard latency and the time for a monitor to display the result. These controls belong to Blood. The test does not infer comparable numbers for other interfaces. Use `--tabs 20 --trials 1` for a quick check.
+
+For an application-level benchmark, run the separate [Speedometer 3.1 comparison](SPEEDOMETER.md).
+
+## Limits
+
+Compare the fresh 20-page samples for memory after equivalent page initialization. A restart with fewer loaded pages measures deferral as well as overhead. Use its first-pass switch latency to see the cost of loading the remaining pages.
+
+The fixture cannot establish general web speed, battery life, network performance, compatibility or results on Safari. Animation callbacks and local HTTP signals approximate page readiness. They do not measure physical display latency or time until native browser controls are interactive. The disk cache is not flushed between trials. A fresh profile includes first-use costs.
+
+The fixture requests no external resources. The harness restricts host resolution to loopback and uses `--test-type=browser` for Chrome and Edge. In the tested Chrome version, the resolver flag otherwise displays a warning only in the first tab, reducing its height by 56 CSS pixels. Command-line flags also limit first-run prompts, sync, updates and background services. Browser builds, launch settings and other system activity can affect the results.

@@ -1,0 +1,57 @@
+{
+  "version": "0.1.0.0",
+  "settings": {
+    "trials": 3,
+    "tabs": 100
+  },
+  "runs": [
+    {
+      "tabs": 100,
+      "window_responded_ms": 207.85,
+      "fresh_window_responded_ms": 253.42,
+      "fresh_first_visible_ms": 555.04,
+      "first_visible_ms": 513.27,
+      "loaded_before_input": 1,
+      "open_and_filter_ms": 20.73,
+      "selected_page_ms": 53.41,
+      "new_tab_ms": 25.53
+    },
+    {
+      "tabs": 100,
+      "window_responded_ms": 236.17,
+      "fresh_window_responded_ms": 234.46,
+      "fresh_first_visible_ms": 545.58,
+      "first_visible_ms": 577.8,
+      "loaded_before_input": 1,
+      "open_and_filter_ms": 24.81,
+      "selected_page_ms": 70.93,
+      "new_tab_ms": 30.9
+    },
+    {
+      "tabs": 100,
+      "window_responded_ms": 214.21,
+      "fresh_window_responded_ms": 281.07,
+      "fresh_first_visible_ms": 637.53,
+      "first_visible_ms": 548.1,
+      "loaded_before_input": 1,
+      "open_and_filter_ms": 21.79,
+      "selected_page_ms": 61.02,
+      "new_tab_ms": 29.99
+    }
+  ],
+  "cef_version": "156.0.35.0",
+  "blood_dll_sha256": {
+    "Blood.dll": "d2fe5cf5d636c8f15a5e965ed206242922de0f55557c4c46ae18dd91543bde5a",
+    "pulse.dll": "6c31b52605eea779f6f71f8c34e4b8b77c5d371db0f8fce73d30175f8ea753bb"
+  },
+  "medians": {
+    "window_responded_ms": 214.21,
+    "fresh_window_responded_ms": 253.42,
+    "fresh_first_visible_ms": 555.04,
+    "first_visible_ms": 548.1,
+    "open_and_filter_ms": 21.79,
+    "selected_page_ms": 61.02,
+    "new_tab_ms": 29.99
+  },
+  "complete": true
+}

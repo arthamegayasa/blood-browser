@@ -1,0 +1,1596 @@
+{
+  "settings": {
+    "viewport": [
+      1040,
+      612
+    ],
+    "browsers": [
+      "Blood",
+      "Chrome",
+      "Edge"
+    ],
+    "trials": 3,
+    "tabs": 20,
+    "sites": 1,
+    "skip_single": false,
+    "settle": 4,
+    "seconds": 5
+  },
+  "windows": "10.0.26300",
+  "logical_cpus": 16,
+  "fixture_sha256": "5aae950b87179ef5a0a5f6c35c541bd5a55c735dc52778616ed314c5755c61fd",
+  "builds": {
+    "Blood": "0.1.0.0",
+    "Chrome": "159.0.8154.113",
+    "Edge": "159.0.4402.78"
+  },
+  "runs": [
+    {
+      "browser": "Blood",
+      "tabs": 1,
+      "restore": false,
+      "first_visible_ms": 559.5,
+      "idle_cpu_machine_pct": 0.215,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 6,
+      "private_mib": 202.79,
+      "private_ws_mib": 97.63,
+      "working_set_mib": 359.95,
+      "window_px": [
+        1712,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 428.6,
+      "rejected_frames": 0,
+      "trial": 1
+    },
+    {
+      "browser": "Blood",
+      "tabs": 1,
+      "restore": true,
+      "first_visible_ms": 477.83,
+      "idle_cpu_machine_pct": 0.039,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 6,
+      "private_mib": 195.11,
+      "private_ws_mib": 93.66,
+      "working_set_mib": 352.81,
+      "window_px": [
+        1712,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 326.48,
+      "rejected_frames": 0,
+      "trial": 1
+    },
+    {
+      "browser": "Blood",
+      "tabs": 20,
+      "restore": false,
+      "first_visible_ms": 556.88,
+      "idle_cpu_machine_pct": 0.84,
+      "loaded_at_sample": 20,
+      "first_tab": 0,
+      "processes": 11,
+      "private_mib": 400.91,
+      "private_ws_mib": 259.86,
+      "working_set_mib": 731.28,
+      "window_px": [
+        1712,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 1111.17,
+      "switch_ms": [
+        18.14,
+        13.94,
+        16.97,
+        13.8,
+        11.6,
+        12.69,
+        14.17,
+        12.68,
+        11.61,
+        11.34,
+        11.41,
+        12.29,
+        14.57,
+        16.02,
+        17.98,
+        11.81,
+        14.49,
+        11.33,
+        13.38,
+        12.08
+      ],
+      "switch_median_ms": 13.04,
+      "switch_p95_ms": 17.98,
+      "rejected_frames": 0,
+      "trial": 1
+    },
+    {
+      "browser": "Blood",
+      "tabs": 20,
+      "restore": true,
+      "first_visible_ms": 493.25,
+      "idle_cpu_machine_pct": 0.02,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 7,
+      "private_mib": 214.14,
+      "private_ws_mib": 104.48,
+      "working_set_mib": 394.58,
+      "window_px": [
+        1712,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "switch_ms": [
+        56.21,
+        58.88,
+        57.85,
+        58.99,
+        55.22,
+        58.24,
+        61.64,
+        55.32,
+        56.66,
+        57.92,
+        58.95,
+        42.91,
+        58.01,
+        56.22,
+        61.14,
+        57.71,
+        56.92,
+        58.15,
+        57.48,
+        11.65
+      ],
+      "switch_median_ms": 57.78,
+      "switch_p95_ms": 61.14,
+      "rejected_frames": 0,
+      "trial": 1
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 1,
+      "restore": false,
+      "first_visible_ms": 570.36,
+      "idle_cpu_machine_pct": 0.059,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 8,
+      "private_mib": 251.71,
+      "private_ws_mib": 115.27,
+      "working_set_mib": 486.26,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 477.88,
+      "rejected_frames": 0,
+      "trial": 1
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 1,
+      "restore": true,
+      "first_visible_ms": 524.19,
+      "idle_cpu_machine_pct": 0.059,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 8,
+      "private_mib": 247.04,
+      "private_ws_mib": 109.44,
+      "working_set_mib": 477.65,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 324.1,
+      "rejected_frames": 0,
+      "trial": 1
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 20,
+      "restore": false,
+      "first_visible_ms": 666.63,
+      "idle_cpu_machine_pct": 0.117,
+      "loaded_at_sample": 20,
+      "first_tab": 0,
+      "processes": 27,
+      "private_mib": 692.39,
+      "private_ws_mib": 402.43,
+      "working_set_mib": 1514.46,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 707.35,
+      "switch_ms": [
+        24.95,
+        16.52,
+        13.42,
+        12.8,
+        13.06,
+        14.15,
+        17.5,
+        16.63,
+        12.96,
+        15.96,
+        19.69,
+        17.46,
+        16.41,
+        13.07,
+        16.54,
+        17.67,
+        17.4,
+        14.02,
+        14.86,
+        8.86
+      ],
+      "switch_median_ms": 16.19,
+      "switch_p95_ms": 19.69,
+      "rejected_frames": 0,
+      "trial": 1
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 20,
+      "restore": true,
+      "first_visible_ms": 581.54,
+      "idle_cpu_machine_pct": 2.851,
+      "loaded_at_sample": 18,
+      "first_tab": 0,
+      "processes": 25,
+      "private_mib": 618.89,
+      "private_ws_mib": 354.5,
+      "working_set_mib": 1376.87,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "switch_ms": [
+        77.88,
+        13.02,
+        12.95,
+        13.42,
+        17.18,
+        13.19,
+        13.03,
+        11.91,
+        13.17,
+        13.62,
+        13.32,
+        13.37,
+        14.32,
+        13.26,
+        12.6,
+        16.57,
+        14.16,
+        15.68,
+        14.27,
+        9.39
+      ],
+      "switch_median_ms": 13.34,
+      "switch_p95_ms": 17.18,
+      "rejected_frames": 0,
+      "trial": 1
+    },
+    {
+      "browser": "Edge",
+      "tabs": 1,
+      "restore": false,
+      "first_visible_ms": 560.92,
+      "idle_cpu_machine_pct": 0.195,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 8,
+      "private_mib": 260.34,
+      "private_ws_mib": 108.96,
+      "working_set_mib": 447.25,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 542.19,
+      "rejected_frames": 0,
+      "trial": 1
+    },
+    {
+      "browser": "Edge",
+      "tabs": 1,
+      "restore": true,
+      "first_visible_ms": 493.77,
+      "idle_cpu_machine_pct": 0.156,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 8,
+      "private_mib": 252.23,
+      "private_ws_mib": 100.86,
+      "working_set_mib": 437.3,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 381.67,
+      "rejected_frames": 0,
+      "trial": 1
+    },
+    {
+      "browser": "Edge",
+      "tabs": 20,
+      "restore": false,
+      "first_visible_ms": 1151.32,
+      "idle_cpu_machine_pct": 0.059,
+      "loaded_at_sample": 20,
+      "first_tab": 0,
+      "processes": 27,
+      "private_mib": 702.71,
+      "private_ws_mib": 378.33,
+      "working_set_mib": 1475.42,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 949.75,
+      "switch_ms": [
+        28.5,
+        17.7,
+        18.45,
+        16.92,
+        17.76,
+        17.31,
+        17.83,
+        16.6,
+        18.11,
+        20.44,
+        19.36,
+        17.7,
+        17.91,
+        18.54,
+        17.76,
+        18.5,
+        17.9,
+        18.74,
+        17.6,
+        9.41
+      ],
+      "switch_median_ms": 17.86,
+      "switch_p95_ms": 20.44,
+      "rejected_frames": 0,
+      "trial": 1
+    },
+    {
+      "browser": "Edge",
+      "tabs": 20,
+      "restore": true,
+      "first_visible_ms": 518.14,
+      "idle_cpu_machine_pct": 0.976,
+      "loaded_at_sample": 13,
+      "first_tab": 0,
+      "processes": 19,
+      "private_mib": 525.5,
+      "private_ws_mib": 271.15,
+      "working_set_mib": 1055.12,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "switch_ms": [
+        93.34,
+        97.81,
+        87.32,
+        95.13,
+        20.44,
+        17.87,
+        19.81,
+        17.45,
+        17.33,
+        17.24,
+        17.58,
+        19.5,
+        19.05,
+        19.76,
+        17.63,
+        17.21,
+        17.52,
+        18.11,
+        23.05,
+        9.93
+      ],
+      "switch_median_ms": 18.58,
+      "switch_p95_ms": 95.13,
+      "rejected_frames": 0,
+      "trial": 1
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 1,
+      "restore": false,
+      "first_visible_ms": 533.56,
+      "idle_cpu_machine_pct": 0.02,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 8,
+      "private_mib": 253.09,
+      "private_ws_mib": 118.71,
+      "working_set_mib": 489.63,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 463.76,
+      "rejected_frames": 0,
+      "trial": 2
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 1,
+      "restore": true,
+      "first_visible_ms": 584.56,
+      "idle_cpu_machine_pct": 0.02,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 8,
+      "private_mib": 246.11,
+      "private_ws_mib": 110.52,
+      "working_set_mib": 478.72,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 388.71,
+      "rejected_frames": 0,
+      "trial": 2
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 20,
+      "restore": false,
+      "first_visible_ms": 703.04,
+      "idle_cpu_machine_pct": 0.078,
+      "loaded_at_sample": 20,
+      "first_tab": 0,
+      "processes": 27,
+      "private_mib": 685.66,
+      "private_ws_mib": 398.39,
+      "working_set_mib": 1510.29,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 685.53,
+      "switch_ms": [
+        19.55,
+        14.86,
+        14.23,
+        16.55,
+        13.74,
+        16.65,
+        13.47,
+        15.5,
+        14.89,
+        14.16,
+        15.37,
+        16.78,
+        14.14,
+        13.39,
+        13.46,
+        16.49,
+        13.74,
+        16.35,
+        16.67,
+        9.08
+      ],
+      "switch_median_ms": 14.88,
+      "switch_p95_ms": 16.78,
+      "rejected_frames": 0,
+      "trial": 2
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 20,
+      "restore": true,
+      "first_visible_ms": 544.68,
+      "idle_cpu_machine_pct": 1.836,
+      "loaded_at_sample": 18,
+      "first_tab": 0,
+      "processes": 25,
+      "private_mib": 626.61,
+      "private_ws_mib": 358.4,
+      "working_set_mib": 1380.7,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "switch_ms": [
+        83.39,
+        14.67,
+        12.98,
+        14.36,
+        15.2,
+        14.65,
+        16.03,
+        12.97,
+        13.6,
+        15.45,
+        14.88,
+        13.43,
+        12.93,
+        12.91,
+        13.17,
+        16.93,
+        14.19,
+        15.05,
+        14.95,
+        8.56
+      ],
+      "switch_median_ms": 14.5,
+      "switch_p95_ms": 16.93,
+      "rejected_frames": 0,
+      "trial": 2
+    },
+    {
+      "browser": "Edge",
+      "tabs": 1,
+      "restore": false,
+      "first_visible_ms": 573.08,
+      "idle_cpu_machine_pct": 0.098,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 8,
+      "private_mib": 263.82,
+      "private_ws_mib": 106.08,
+      "working_set_mib": 444.76,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 564.81,
+      "rejected_frames": 0,
+      "trial": 2
+    },
+    {
+      "browser": "Edge",
+      "tabs": 1,
+      "restore": true,
+      "first_visible_ms": 468.58,
+      "idle_cpu_machine_pct": 0.059,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 8,
+      "private_mib": 247.89,
+      "private_ws_mib": 98.11,
+      "working_set_mib": 434.67,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 401.47,
+      "rejected_frames": 0,
+      "trial": 2
+    },
+    {
+      "browser": "Edge",
+      "tabs": 20,
+      "restore": false,
+      "first_visible_ms": 1039.54,
+      "idle_cpu_machine_pct": 0.195,
+      "loaded_at_sample": 20,
+      "first_tab": 0,
+      "processes": 27,
+      "private_mib": 708.72,
+      "private_ws_mib": 382.8,
+      "working_set_mib": 1480.0,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 868.0,
+      "switch_ms": [
+        31.33,
+        17.94,
+        18.3,
+        18.08,
+        17.36,
+        17.88,
+        18.41,
+        17.38,
+        18.58,
+        18.92,
+        17.57,
+        18.72,
+        19.25,
+        18.27,
+        19.5,
+        19.3,
+        17.31,
+        19.17,
+        18.54,
+        9.19
+      ],
+      "switch_median_ms": 18.36,
+      "switch_p95_ms": 19.5,
+      "rejected_frames": 0,
+      "trial": 2
+    },
+    {
+      "browser": "Edge",
+      "tabs": 20,
+      "restore": true,
+      "first_visible_ms": 531.5,
+      "idle_cpu_machine_pct": 1.25,
+      "loaded_at_sample": 13,
+      "first_tab": 0,
+      "processes": 19,
+      "private_mib": 523.87,
+      "private_ws_mib": 273.16,
+      "working_set_mib": 1057.16,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "switch_ms": [
+        120.88,
+        111.02,
+        113.33,
+        107.52,
+        20.92,
+        19.49,
+        24.15,
+        18.22,
+        17.38,
+        17.84,
+        19.12,
+        18.17,
+        18.17,
+        20.59,
+        17.26,
+        18.71,
+        18.66,
+        18.05,
+        25.11,
+        10.23
+      ],
+      "switch_median_ms": 18.91,
+      "switch_p95_ms": 113.33,
+      "rejected_frames": 0,
+      "trial": 2
+    },
+    {
+      "browser": "Blood",
+      "tabs": 1,
+      "restore": false,
+      "first_visible_ms": 561.97,
+      "idle_cpu_machine_pct": 0.488,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 6,
+      "private_mib": 195.58,
+      "private_ws_mib": 90.51,
+      "working_set_mib": 352.21,
+      "window_px": [
+        1712,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 436.21,
+      "rejected_frames": 0,
+      "trial": 2
+    },
+    {
+      "browser": "Blood",
+      "tabs": 1,
+      "restore": true,
+      "first_visible_ms": 472.28,
+      "idle_cpu_machine_pct": 0.449,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 6,
+      "private_mib": 193.7,
+      "private_ws_mib": 89.38,
+      "working_set_mib": 348.18,
+      "window_px": [
+        1712,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 320.91,
+      "rejected_frames": 0,
+      "trial": 2
+    },
+    {
+      "browser": "Blood",
+      "tabs": 20,
+      "restore": false,
+      "first_visible_ms": 538.98,
+      "idle_cpu_machine_pct": 0.254,
+      "loaded_at_sample": 20,
+      "first_tab": 0,
+      "processes": 11,
+      "private_mib": 405.36,
+      "private_ws_mib": 261.34,
+      "working_set_mib": 733.56,
+      "window_px": [
+        1712,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 1066.11,
+      "switch_ms": [
+        14.9,
+        15.12,
+        18.87,
+        18.75,
+        17.59,
+        18.54,
+        18.87,
+        14.22,
+        12.48,
+        17.37,
+        17.76,
+        12.26,
+        13.75,
+        13.79,
+        16.69,
+        13.51,
+        12.62,
+        12.43,
+        17.78,
+        11.79
+      ],
+      "switch_median_ms": 15.01,
+      "switch_p95_ms": 18.87,
+      "rejected_frames": 0,
+      "trial": 2
+    },
+    {
+      "browser": "Blood",
+      "tabs": 20,
+      "restore": true,
+      "first_visible_ms": 537.56,
+      "idle_cpu_machine_pct": 0.0,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 7,
+      "private_mib": 222.69,
+      "private_ws_mib": 109.39,
+      "working_set_mib": 401.86,
+      "window_px": [
+        1712,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "switch_ms": [
+        56.81,
+        57.35,
+        56.66,
+        57.8,
+        42.18,
+        57.09,
+        60.35,
+        56.46,
+        54.65,
+        40.58,
+        57.9,
+        63.5,
+        41.46,
+        57.78,
+        41.36,
+        63.21,
+        55.13,
+        54.3,
+        61.31,
+        11.55
+      ],
+      "switch_median_ms": 56.73,
+      "switch_p95_ms": 63.21,
+      "rejected_frames": 0,
+      "trial": 2
+    },
+    {
+      "browser": "Edge",
+      "tabs": 1,
+      "restore": false,
+      "first_visible_ms": 589.79,
+      "idle_cpu_machine_pct": 0.098,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 8,
+      "private_mib": 252.35,
+      "private_ws_mib": 105.64,
+      "working_set_mib": 443.96,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 569.6,
+      "rejected_frames": 0,
+      "trial": 3
+    },
+    {
+      "browser": "Edge",
+      "tabs": 1,
+      "restore": true,
+      "first_visible_ms": 475.78,
+      "idle_cpu_machine_pct": 0.078,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 8,
+      "private_mib": 250.64,
+      "private_ws_mib": 101.0,
+      "working_set_mib": 437.36,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 383.93,
+      "rejected_frames": 0,
+      "trial": 3
+    },
+    {
+      "browser": "Edge",
+      "tabs": 20,
+      "restore": false,
+      "first_visible_ms": 1169.35,
+      "idle_cpu_machine_pct": 0.156,
+      "loaded_at_sample": 20,
+      "first_tab": 0,
+      "processes": 27,
+      "private_mib": 708.77,
+      "private_ws_mib": 378.57,
+      "working_set_mib": 1475.36,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 981.01,
+      "switch_ms": [
+        27.56,
+        17.86,
+        17.79,
+        18.06,
+        17.68,
+        17.79,
+        18.88,
+        17.59,
+        19.03,
+        17.87,
+        17.53,
+        18.01,
+        17.42,
+        17.22,
+        17.48,
+        18.47,
+        18.29,
+        17.95,
+        19.67,
+        8.93
+      ],
+      "switch_median_ms": 17.87,
+      "switch_p95_ms": 19.67,
+      "rejected_frames": 0,
+      "trial": 3
+    },
+    {
+      "browser": "Edge",
+      "tabs": 20,
+      "restore": true,
+      "first_visible_ms": 522.69,
+      "idle_cpu_machine_pct": 1.172,
+      "loaded_at_sample": 13,
+      "first_tab": 0,
+      "processes": 20,
+      "private_mib": 520.96,
+      "private_ws_mib": 274.1,
+      "working_set_mib": 1064.81,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "switch_ms": [
+        99.37,
+        96.81,
+        97.98,
+        91.67,
+        24.01,
+        18.75,
+        17.03,
+        17.54,
+        17.93,
+        17.29,
+        17.53,
+        17.47,
+        19.58,
+        17.34,
+        19.49,
+        18.06,
+        20.6,
+        17.65,
+        22.57,
+        10.75
+      ],
+      "switch_median_ms": 18.41,
+      "switch_p95_ms": 97.98,
+      "rejected_frames": 0,
+      "trial": 3
+    },
+    {
+      "browser": "Blood",
+      "tabs": 1,
+      "restore": false,
+      "first_visible_ms": 496.75,
+      "idle_cpu_machine_pct": 0.078,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 6,
+      "private_mib": 195.31,
+      "private_ws_mib": 92.46,
+      "working_set_mib": 353.89,
+      "window_px": [
+        1712,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 410.11,
+      "rejected_frames": 0,
+      "trial": 3
+    },
+    {
+      "browser": "Blood",
+      "tabs": 1,
+      "restore": true,
+      "first_visible_ms": 482.65,
+      "idle_cpu_machine_pct": 0.117,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 6,
+      "private_mib": 202.03,
+      "private_ws_mib": 99.2,
+      "working_set_mib": 358.25,
+      "window_px": [
+        1712,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 326.78,
+      "rejected_frames": 0,
+      "trial": 3
+    },
+    {
+      "browser": "Blood",
+      "tabs": 20,
+      "restore": false,
+      "first_visible_ms": 547.0,
+      "idle_cpu_machine_pct": 0.117,
+      "loaded_at_sample": 20,
+      "first_tab": 0,
+      "processes": 12,
+      "private_mib": 422.96,
+      "private_ws_mib": 275.77,
+      "working_set_mib": 786.09,
+      "window_px": [
+        1712,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 1073.39,
+      "switch_ms": [
+        15.55,
+        16.05,
+        16.06,
+        13.36,
+        13.26,
+        12.89,
+        13.66,
+        12.82,
+        12.46,
+        12.39,
+        13.57,
+        11.82,
+        14.09,
+        15.83,
+        12.6,
+        11.32,
+        11.58,
+        13.06,
+        12.26,
+        10.99
+      ],
+      "switch_median_ms": 12.98,
+      "switch_p95_ms": 16.05,
+      "rejected_frames": 0,
+      "trial": 3
+    },
+    {
+      "browser": "Blood",
+      "tabs": 20,
+      "restore": true,
+      "first_visible_ms": 471.27,
+      "idle_cpu_machine_pct": 0.176,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 7,
+      "private_mib": 218.26,
+      "private_ws_mib": 107.26,
+      "working_set_mib": 397.21,
+      "window_px": [
+        1712,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "switch_ms": [
+        58.88,
+        57.45,
+        55.05,
+        61.0,
+        58.47,
+        56.31,
+        60.53,
+        65.29,
+        54.69,
+        53.73,
+        55.06,
+        54.0,
+        61.08,
+        56.25,
+        55.59,
+        57.55,
+        56.33,
+        60.3,
+        61.35,
+        11.76
+      ],
+      "switch_median_ms": 56.89,
+      "switch_p95_ms": 61.35,
+      "rejected_frames": 0,
+      "trial": 3
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 1,
+      "restore": false,
+      "first_visible_ms": 563.95,
+      "idle_cpu_machine_pct": 0.176,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 8,
+      "private_mib": 254.24,
+      "private_ws_mib": 118.31,
+      "working_set_mib": 489.87,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 458.88,
+      "rejected_frames": 0,
+      "trial": 3
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 1,
+      "restore": true,
+      "first_visible_ms": 584.68,
+      "idle_cpu_machine_pct": 0.039,
+      "loaded_at_sample": 1,
+      "first_tab": 0,
+      "processes": 8,
+      "private_mib": 244.32,
+      "private_ws_mib": 107.26,
+      "working_set_mib": 475.54,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 377.71,
+      "rejected_frames": 0,
+      "trial": 3
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 20,
+      "restore": false,
+      "first_visible_ms": 753.74,
+      "idle_cpu_machine_pct": 0.234,
+      "loaded_at_sample": 20,
+      "first_tab": 0,
+      "processes": 27,
+      "private_mib": 691.0,
+      "private_ws_mib": 402.85,
+      "working_set_mib": 1514.88,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "all_initialized_ms": 701.75,
+      "switch_ms": [
+        19.03,
+        14.3,
+        14.92,
+        14.52,
+        13.37,
+        13.31,
+        13.78,
+        15.38,
+        13.99,
+        16.35,
+        13.28,
+        13.02,
+        17.15,
+        13.9,
+        13.49,
+        14.73,
+        14.94,
+        16.25,
+        14.08,
+        8.96
+      ],
+      "switch_median_ms": 14.19,
+      "switch_p95_ms": 17.15,
+      "rejected_frames": 0,
+      "trial": 3
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 20,
+      "restore": true,
+      "first_visible_ms": 531.2,
+      "idle_cpu_machine_pct": 2.07,
+      "loaded_at_sample": 19,
+      "first_tab": 0,
+      "processes": 26,
+      "private_mib": 641.89,
+      "private_ws_mib": 366.72,
+      "working_set_mib": 1428.41,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "switch_ms": [
+        80.79,
+        14.28,
+        14.27,
+        13.4,
+        15.11,
+        15.04,
+        13.73,
+        14.04,
+        15.88,
+        19.93,
+        17.03,
+        14.72,
+        12.53,
+        15.7,
+        17.88,
+        17.36,
+        13.86,
+        15.3,
+        17.86,
+        9.69
+      ],
+      "switch_median_ms": 15.07,
+      "switch_p95_ms": 19.93,
+      "rejected_frames": 0,
+      "trial": 3
+    }
+  ],
+  "cef_version": "156.0.35.0",
+  "blood_dll_sha256": {
+    "Blood.dll": "d2fe5cf5d636c8f15a5e965ed206242922de0f55557c4c46ae18dd91543bde5a",
+    "pulse.dll": "6c31b52605eea779f6f71f8c34e4b8b77c5d371db0f8fce73d30175f8ea753bb"
+  },
+  "calibration": {
+    "Blood": [
+      [
+        1712,
+        910
+      ],
+      1.375
+    ],
+    "Chrome": [
+      [
+        1052,
+        704
+      ],
+      1.375
+    ],
+    "Edge": [
+      [
+        1060,
+        702
+      ],
+      1.375
+    ]
+  },
+  "medians": [
+    {
+      "browser": "Blood",
+      "tabs": 1,
+      "restore": false,
+      "samples": 3,
+      "loaded_range": [
+        1,
+        1
+      ],
+      "first_visible_ms": 559.5,
+      "all_initialized_ms": 428.6,
+      "loaded_at_sample": 1,
+      "private_mib": 195.58,
+      "private_ws_mib": 92.46,
+      "working_set_mib": 353.89,
+      "idle_cpu_machine_pct": 0.215
+    },
+    {
+      "browser": "Blood",
+      "tabs": 1,
+      "restore": true,
+      "samples": 3,
+      "loaded_range": [
+        1,
+        1
+      ],
+      "first_visible_ms": 477.83,
+      "all_initialized_ms": 326.48,
+      "loaded_at_sample": 1,
+      "private_mib": 195.11,
+      "private_ws_mib": 93.66,
+      "working_set_mib": 352.81,
+      "idle_cpu_machine_pct": 0.117
+    },
+    {
+      "browser": "Blood",
+      "tabs": 20,
+      "restore": false,
+      "samples": 3,
+      "loaded_range": [
+        20,
+        20
+      ],
+      "first_visible_ms": 547.0,
+      "all_initialized_ms": 1073.39,
+      "loaded_at_sample": 20,
+      "private_mib": 405.36,
+      "private_ws_mib": 261.34,
+      "working_set_mib": 733.56,
+      "idle_cpu_machine_pct": 0.254,
+      "switch_median_ms": 13.04,
+      "switch_p95_ms": 17.98
+    },
+    {
+      "browser": "Blood",
+      "tabs": 20,
+      "restore": true,
+      "samples": 3,
+      "loaded_range": [
+        1,
+        1
+      ],
+      "first_visible_ms": 493.25,
+      "loaded_at_sample": 1,
+      "private_mib": 218.26,
+      "private_ws_mib": 107.26,
+      "working_set_mib": 397.21,
+      "idle_cpu_machine_pct": 0.02,
+      "switch_median_ms": 56.89,
+      "switch_p95_ms": 61.35
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 1,
+      "restore": false,
+      "samples": 3,
+      "loaded_range": [
+        1,
+        1
+      ],
+      "first_visible_ms": 563.95,
+      "all_initialized_ms": 463.76,
+      "loaded_at_sample": 1,
+      "private_mib": 253.09,
+      "private_ws_mib": 118.31,
+      "working_set_mib": 489.63,
+      "idle_cpu_machine_pct": 0.059
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 1,
+      "restore": true,
+      "samples": 3,
+      "loaded_range": [
+        1,
+        1
+      ],
+      "first_visible_ms": 584.56,
+      "all_initialized_ms": 377.71,
+      "loaded_at_sample": 1,
+      "private_mib": 246.11,
+      "private_ws_mib": 109.44,
+      "working_set_mib": 477.65,
+      "idle_cpu_machine_pct": 0.039
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 20,
+      "restore": false,
+      "samples": 3,
+      "loaded_range": [
+        20,
+        20
+      ],
+      "first_visible_ms": 703.04,
+      "all_initialized_ms": 701.75,
+      "loaded_at_sample": 20,
+      "private_mib": 691.0,
+      "private_ws_mib": 402.43,
+      "working_set_mib": 1514.46,
+      "idle_cpu_machine_pct": 0.117,
+      "switch_median_ms": 14.88,
+      "switch_p95_ms": 17.15
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 20,
+      "restore": true,
+      "samples": 3,
+      "loaded_range": [
+        18,
+        19
+      ],
+      "first_visible_ms": 544.68,
+      "loaded_at_sample": 18,
+      "private_mib": 626.61,
+      "private_ws_mib": 358.4,
+      "working_set_mib": 1380.7,
+      "idle_cpu_machine_pct": 2.07,
+      "switch_median_ms": 14.5,
+      "switch_p95_ms": 17.18
+    },
+    {
+      "browser": "Edge",
+      "tabs": 1,
+      "restore": false,
+      "samples": 3,
+      "loaded_range": [
+        1,
+        1
+      ],
+      "first_visible_ms": 573.08,
+      "all_initialized_ms": 564.81,
+      "loaded_at_sample": 1,
+      "private_mib": 260.34,
+      "private_ws_mib": 106.08,
+      "working_set_mib": 444.76,
+      "idle_cpu_machine_pct": 0.098
+    },
+    {
+      "browser": "Edge",
+      "tabs": 1,
+      "restore": true,
+      "samples": 3,
+      "loaded_range": [
+        1,
+        1
+      ],
+      "first_visible_ms": 475.78,
+      "all_initialized_ms": 383.93,
+      "loaded_at_sample": 1,
+      "private_mib": 250.64,
+      "private_ws_mib": 100.86,
+      "working_set_mib": 437.3,
+      "idle_cpu_machine_pct": 0.078
+    },
+    {
+      "browser": "Edge",
+      "tabs": 20,
+      "restore": false,
+      "samples": 3,
+      "loaded_range": [
+        20,
+        20
+      ],
+      "first_visible_ms": 1151.32,
+      "all_initialized_ms": 949.75,
+      "loaded_at_sample": 20,
+      "private_mib": 708.72,
+      "private_ws_mib": 378.57,
+      "working_set_mib": 1475.42,
+      "idle_cpu_machine_pct": 0.156,
+      "switch_median_ms": 17.87,
+      "switch_p95_ms": 19.67
+    },
+    {
+      "browser": "Edge",
+      "tabs": 20,
+      "restore": true,
+      "samples": 3,
+      "loaded_range": [
+        13,
+        13
+      ],
+      "first_visible_ms": 522.69,
+      "loaded_at_sample": 13,
+      "private_mib": 523.87,
+      "private_ws_mib": 273.16,
+      "working_set_mib": 1057.16,
+      "idle_cpu_machine_pct": 1.172,
+      "switch_median_ms": 18.58,
+      "switch_p95_ms": 97.98
+    }
+  ],
+  "complete": true
+}

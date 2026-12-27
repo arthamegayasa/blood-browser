@@ -1,0 +1,72 @@
+// The shell restores metadata for every tab. Only the foreground needs a renderer.
+@export("bb_initial_state")
+pub fn initial_state(index: u32, active: u32, restoring: bool) -> u32 {
+    if !restoring || index == active { 1 } else { 0 }
+}
+
+// One-based result, with zero reserved for an empty workspace. Operations:
+// 0 next, 1 previous, 2 neighbour after close, 3 first tab of a workspace.
+@export("bb_choose_tab")
+pub fn choose_tab(spaces: [u32], current: u64, space: u32, op: u32) -> u64 {
+    let n = spaces.len()
+    if n == 0 || op > 3 { return 0 }
+    if op == 3 {
+        for i in 0..n {
+            if spaces[i] == space { return i + 1 }
+        }
+        return 0
+    }
+    if current >= n { return 0 }
+    if op == 2 {
+        for i in (current + 1)..n {
+            if spaces[i] == space { return i + 1 }
+        }
+        for delta in 0..current {
+            let i = current - delta - 1
+            if spaces[i] == space { return i + 1 }
+        }
+        return 0
+    }
+    for offset in 1..=n {
+        let i = if op == 0 { (current + offset) % n } else { (current + n - offset) % n }
+        if spaces[i] == space { return i + 1 }
+    }
+    0
+}
+
+// The native host reports active, pinned, loading, capturing and downloading
+// as protection bits. Unknown bits also veto sleep. Never discard page state.
+@export("bb_can_sleep")
+pub fn can_sleep(idle_ms: u64, memory_load: u32, protected_flags: u32, mode: u32) -> bool {
+    if mode == 0 || protected_flags != 0 { return false }
+    let delay: u64 = if memory_load >= 85 || mode == 2 { 60_000 } else { 300_000 }
+    idle_ms >= delay
+}
+
+// Honor every explicitly opened link, without making page one compete with
+// a burst of background renderer creation. A slow first site must not stall
+// the queue indefinitely. Under memory pressure only start one at a time.
+@export("bb_background_budget")
+pub fn background_budget(elapsed_ms: u64, first_ready: bool, in_flight: u32, memory_load: u32) -> u32 {
+    if !first_ready && elapsed_ms < 600 { return 0 }
+    let limit: u32 = if memory_load >= 85 { 1 } else { 6 }
+    if in_flight >= limit { 0 } else { limit - in_flight }
+}
+
+// Chromium can reuse suitable renderers beyond this soft limit. Separate
+// sites can exceed the limit. It never overrides the engine's process locks.
+@export("bb_renderer_budget")
+pub fn renderer_budget(threads: u32, memory_mib: u64) -> u32 {
+    let ceiling: u32 = if memory_mib <= 4096 { 4 } else if memory_mib <= 8192 { 6 } else { 12 }
+    // Leave capacity for the foreground renderer, browser and GPU processes.
+    // Related pages may share a process. Cross-site locks still take priority.
+    let share = threads / 4
+    if share < 4 { 4 } else if share > ceiling { ceiling } else { share }
+}
+
+// No speculative site visits. A single empty renderer may be held in
+// reserve when restored tabs are waiting and memory pressure is low.
+@export("bb_can_prepare")
+pub fn can_prepare(deferred: bool, queued: u64, memory_load: u32, mode: u32) -> bool {
+    deferred && queued == 0 && memory_load < 80 && mode != 2
+}

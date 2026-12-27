@@ -1,0 +1,20 @@
+test "filter respects DNS label boundaries and excludes the site itself" {
+    assert tracker("ads.doubleclick.net", "site.org")
+    assert tracker("google-analytics.com", "site.org")
+    assert !tracker("notdoubleclick.net", "site.org")
+    assert !tracker("doubleclick.net.example.org", "site.org")
+    assert !tracker("www.google-analytics.com", "google-analytics.com")
+    assert !tracker("domain.org", "")
+}
+
+test "only explicit device requests on the active trusted main origin may prompt" {
+    for request in [1u32, 2u32, 3u32] {
+        assert media_prompt(request, 15)
+        for missing in [1u32, 2u32, 4u32, 8u32] {
+            assert !media_prompt(request, 15 - missing)
+        }
+    }
+    for other in [0u32, 4u32, 8u32, 11u32] {
+        assert !media_prompt(other, 15)
+    }
+}

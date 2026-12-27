@@ -1,0 +1,281 @@
+#include "storage.h"
+
+#include <winsqlite/winsqlite3.h>
+
+#include <limits>
+#include <utility>
+
+namespace blood {
+namespace {
+struct StorageError {
+  std::wstring message;
+};
+
+[[noreturn]] void Fail(sqlite3* db) {
+  const auto* text = db ? static_cast<const wchar_t*>(sqlite3_errmsg16(db)) : nullptr;
+  throw StorageError{text ? text : L"Profile database could not be opened"};
+}
+
+void Exec(sqlite3* db, const char* sql) {
+  if (sqlite3_exec(db, sql, nullptr, nullptr, nullptr) != SQLITE_OK) Fail(db);
+}
+
+class Transaction {
+ public:
+  explicit Transaction(sqlite3* db) : db_(db) { Exec(db_, "BEGIN IMMEDIATE"); }
+  Transaction(const Transaction&) = delete;
+  Transaction& operator=(const Transaction&) = delete;
+  ~Transaction() {
+    if (db_) sqlite3_exec(db_, "ROLLBACK", nullptr, nullptr, nullptr);
+  }
+  void Commit() {
+    Exec(db_, "COMMIT");
+    db_ = nullptr;
+  }
+
+ private:
+  sqlite3* db_;
+};
+
+class Statement {
+ public:
+  Statement(sqlite3* db, const char* sql) : db_(db) {
+    if (sqlite3_prepare_v2(db_, sql, -1, &stmt_, nullptr) != SQLITE_OK) Fail(db_);
+  }
+  ~Statement() { sqlite3_finalize(stmt_); }
+  Statement(const Statement&) = delete;
+  Statement& operator=(const Statement&) = delete;
+
+  void Bind(int index, const std::wstring& value) {
+    if (value.size() > std::numeric_limits<int>::max() / sizeof(wchar_t))
+      throw StorageError{L"Text value is too long"};
+    const int bytes = static_cast<int>(value.size() * sizeof(wchar_t));
+    if (sqlite3_bind_text16(stmt_, index, value.c_str(), bytes, SQLITE_TRANSIENT) != SQLITE_OK) Fail(db_);
+  }
+  void Bind(int index, int value) {
+    if (sqlite3_bind_int(stmt_, index, value) != SQLITE_OK) Fail(db_);
+  }
+  bool Row() {
+    const int result = sqlite3_step(stmt_);
+    if (result == SQLITE_ROW) return true;
+    if (result != SQLITE_DONE) Fail(db_);
+    return false;
+  }
+  void Write() {
+    if (sqlite3_step(stmt_) != SQLITE_DONE || sqlite3_reset(stmt_) != SQLITE_OK) Fail(db_);
+  }
+  int Number(int index) const { return sqlite3_column_int(stmt_, index); }
+  std::wstring Text(int index) const {
+    const auto* text = static_cast<const wchar_t*>(sqlite3_column_text16(stmt_, index));
+    if (!text) Fail(db_);
+    return {text, static_cast<size_t>(sqlite3_column_bytes16(stmt_, index)) / sizeof(wchar_t)};
+  }
+
+ private:
+  sqlite3* db_;
+  sqlite3_stmt* stmt_ = nullptr;
+};
+
+void WriteLink(sqlite3* db, const char* sql, const Link& link) {
+  if (link.url.empty()) throw StorageError{L"URL required"};
+  Statement statement(db, sql);
+  statement.Bind(1, link.url);
+  statement.Bind(2, link.title);
+  statement.Write();
+}
+
+std::vector<Link> ReadLinks(sqlite3* db, const char* sql, int limit) {
+  std::vector<Link> result;
+  if (limit <= 0) return result;
+  Statement query(db, sql);
+  query.Bind(1, limit);
+  while (query.Row()) result.push_back({query.Text(0), query.Text(1)});
+  return result;
+}
+}  // namespace
+
+template <typename F>
+auto Storage::Try(F action) noexcept -> decltype(action()) {
+  error_.clear();
+  try {
+    return action();
+  } catch (StorageError& error) {
+    error_ = std::move(error.message);
+  } catch (...) {
+    // Errors from the filesystem and allocator must not escape a CEF callback.
+    try {
+      error_ = L"Could not access browser profile";
+    } catch (...) {
+    }
+  }
+  return {};
+}
+
+Storage::~Storage() { sqlite3_close_v2(db_); }
+
+std::wstring Storage::Error() const noexcept {
+  try {
+    return error_;
+  } catch (...) {
+    return {};
+  }
+}
+
+bool Storage::Open(const std::filesystem::path& profile_dir) noexcept {
+  sqlite3_close_v2(std::exchange(db_, nullptr));
+  const bool ok = Try([&] {
+    if (!profile_dir.is_absolute() || profile_dir.native().find(L'\0') != std::wstring::npos)
+      throw StorageError{L"Expected an absolute profile directory"};
+    std::filesystem::create_directories(profile_dir);
+    const auto path = profile_dir / L"browser.sqlite3";
+    if (sqlite3_open16(path.c_str(), &db_) != SQLITE_OK) Fail(db_);
+    sqlite3_busy_timeout(db_, 100);
+    sqlite3_limit(db_, SQLITE_LIMIT_LENGTH, 4 * 1024 * 1024);
+    Exec(db_,
+         "PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY;"
+         "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON;");
+    Transaction tx(db_);
+    Exec(db_,
+         "CREATE TABLE IF NOT EXISTS session("
+         "slot INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL,"
+         "pinned INTEGER NOT NULL, workspace INTEGER NOT NULL CHECK(workspace >= 0),"
+         "active INTEGER NOT NULL);"
+         "CREATE TABLE IF NOT EXISTS bookmarks(url TEXT UNIQUE NOT NULL, title TEXT NOT NULL);"
+         "CREATE TABLE IF NOT EXISTS history(url TEXT UNIQUE NOT NULL, title TEXT NOT NULL);"
+         "CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);"
+         "CREATE TRIGGER IF NOT EXISTS trim_history AFTER INSERT ON history"
+         " WHEN (SELECT count(*) FROM history)>5000 BEGIN"
+         " DELETE FROM history WHERE rowid=(SELECT min(rowid) FROM history); END;");
+    tx.Commit();
+    return true;
+  });
+  if (!ok) sqlite3_close_v2(std::exchange(db_, nullptr));
+  return ok;
+}
+
+bool Storage::SaveSession(const Session& session) noexcept {
+  return Try([&] {
+    if (!db_) Fail(nullptr);
+    if (session.active < 0 || session.tabs.size() > std::numeric_limits<int>::max() ||
+        (session.tabs.empty() ? session.active != 0
+                              : static_cast<size_t>(session.active) >= session.tabs.size()))
+      throw StorageError{L"Invalid active tab"};
+    Transaction tx(db_);
+    Exec(db_, "DELETE FROM session");
+    Statement insert(db_,
+                     "INSERT INTO session(slot,url,title,pinned,workspace,active)"
+                     " VALUES(?,?,?,?,?,?)");
+    int slot = 0;
+    for (const auto& tab : session.tabs) {
+      insert.Bind(1, slot);
+      insert.Bind(2, tab.url);
+      insert.Bind(3, tab.title);
+      insert.Bind(4, tab.pinned);
+      insert.Bind(5, tab.workspace);
+      insert.Bind(6, slot == session.active);
+      insert.Write();
+      ++slot;
+    }
+    tx.Commit();
+    return true;
+  });
+}
+
+Session Storage::LoadSession() noexcept {
+  return Try([&] {
+    if (!db_) Fail(nullptr);
+    Session session;
+    Statement query(db_, "SELECT url,title,pinned,workspace,active FROM session ORDER BY slot");
+    while (query.Row()) {
+      if (query.Number(4)) session.active = static_cast<int>(session.tabs.size());
+      session.tabs.push_back({query.Text(0), query.Text(1), query.Number(2) != 0, query.Number(3)});
+    }
+    return session;
+  });
+}
+
+bool Storage::SetBookmark(const Link& link, bool saved) noexcept {
+  return Try([&] {
+    if (!db_) Fail(nullptr);
+    if (saved) {
+      WriteLink(db_, "INSERT OR REPLACE INTO bookmarks(url,title) VALUES(?,?)", link);
+    } else {
+      Statement remove(db_, "DELETE FROM bookmarks WHERE url=?");
+      remove.Bind(1, link.url);
+      remove.Write();
+    }
+    return true;
+  });
+}
+
+bool Storage::IsBookmarked(const std::wstring& url) noexcept {
+  return Try([&] {
+    if (!db_) Fail(nullptr);
+    Statement query(db_, "SELECT 1 FROM bookmarks WHERE url=?");
+    query.Bind(1, url);
+    return query.Row();
+  });
+}
+
+std::vector<Link> Storage::Bookmarks(int limit) noexcept {
+  return Try([&] {
+    if (!db_) Fail(nullptr);
+    return ReadLinks(db_, "SELECT url,title FROM bookmarks ORDER BY rowid DESC LIMIT ?", limit);
+  });
+}
+
+bool Storage::Visit(const Link& link) noexcept {
+  return Try([&] {
+    if (!db_) Fail(nullptr);
+    WriteLink(db_, "INSERT OR REPLACE INTO history(url,title) VALUES(?,?)", link);
+    return true;
+  });
+}
+
+std::vector<Link> Storage::History(int limit) noexcept {
+  return Try([&] {
+    if (!db_) Fail(nullptr);
+    return ReadLinks(db_, "SELECT url,title FROM history ORDER BY rowid DESC LIMIT ?", limit);
+  });
+}
+
+bool Storage::ClearHistory() noexcept {
+  return Try([&] {
+    if (!db_) Fail(nullptr);
+    Exec(db_, "DELETE FROM history");
+    // Truncate stale WAL frames where possible, without requiring other readers to close.
+    sqlite3_wal_checkpoint_v2(db_, "main", SQLITE_CHECKPOINT_TRUNCATE, nullptr, nullptr);
+    return true;
+  });
+}
+
+bool Storage::SetSetting(const std::wstring& key, const std::wstring& value) noexcept {
+  return Try([&] {
+    if (!db_) Fail(nullptr);
+    Statement insert(db_, "INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)");
+    insert.Bind(1, key);
+    insert.Bind(2, value);
+    insert.Write();
+    return true;
+  });
+}
+
+std::wstring Storage::Setting(const std::wstring& key, const std::wstring& fallback) noexcept {
+  std::wstring result;
+  const bool found = Try([&] {
+    if (!db_) Fail(nullptr);
+    Statement query(db_, "SELECT value FROM settings WHERE key=?");
+    query.Bind(1, key);
+    if (!query.Row()) return false;
+    result = query.Text(0);
+    return true;
+  });
+  if (found) return result;
+  try {
+    return fallback;
+  } catch (...) {
+    return {};
+  }
+}
+
+}  // namespace blood

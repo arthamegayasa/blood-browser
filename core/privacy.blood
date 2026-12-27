@@ -1,0 +1,34 @@
+// Hosts are canonicalized by Chromium. Keep page navigation and first-party
+// requests outside this deliberately small, auditable block list.
+priv fn belongs(host: str, domain: str) -> bool {
+    if host == domain { return true }
+    host.len() > domain.len() && host.ends_with(domain) &&
+        host.byte(host.len() - domain.len() - 1) == '.'
+}
+
+priv fn tracker(host: str, source: str) -> bool {
+    if source.is_empty() { return false }
+    for domain in ["doubleclick.net", "google-analytics.com", "googlesyndication.com",
+                   "adnxs.com", "scorecardresearch.com", "hotjar.com", "clarity.ms",
+                   "criteo.com", "taboola.com", "outbrain.com", "adsrvr.org"] {
+        if belongs(host, domain) { return !belongs(source, domain) }
+    }
+    false
+}
+
+@export("bb_tracker")
+pub fn block(host: [u8], source: [u8]) -> bool {
+    if host.len() > 255 || source.len() > 255 { return false }
+    let site = std.text.from_utf8_slice(host) ?? ""
+    let origin = std.text.from_utf8_slice(source) ?? ""
+    tracker(site, origin)
+}
+
+// Eligibility only. The host must also receive an explicit Yes and recheck
+// that the same top-level origin is still active before granting anything.
+// Flags: foreground (1), main frame (2), same origin (4), clean HTTPS (8).
+// CEF device microphone = 1, camera = 2. Reject screen capture and unknowns.
+@export("bb_media_prompt")
+pub fn media_prompt(requested: u32, context: u32) -> bool {
+    context == 15 && requested >= 1 && requested <= 3
+}

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Workspace @TAB@</title>
+<style>
+  body { margin: 4rem auto; max-width: 850px; font: 16px/1.45 "Segoe UI", sans-serif;
+         background: #f4f5f6; color: #20272b }
+  header, article { background: white; border-radius: 16px; padding: 22px; margin: 12px }
+  h1, h2 { margin: 0 0 8px; font-weight: 600 }
+  h2 { font-size: 18px }
+  p { color: #526167 }
+  progress { accent-color: #b8344d; width: 100% }
+</style>
+<header>
+  <h1>Workspace @TAB@</h1>
+  <p>Local rendering benchmark. All content in this fixture is synthetic.</p>
+  <label>Filter sections <input type="search" id="query"></label>
+</header>
+<main></main>
+<script>
+  const main = document.querySelector("main");
+  for (let i = 1; i <= 160; ++i) {
+    const item = document.createElement("article");
+    item.innerHTML = '<h2>Section ' + i + '</h2><p>Read the field notes and compare the latest observations against the previous sample.</p><progress max="100" value="' + (i * 37 % 101) + '"></progress>';
+    main.append(item);
+  }
+  document.querySelector("#query").oninput = e => {
+    for (const row of main.children) row.hidden = !row.textContent.includes(e.target.value);
+  };
+
+  const signal = event => fetch(location.pathname + "/" + event +
+    "?" + [innerWidth, innerHeight, devicePixelRatio].join(","), {cache: "no-store"});
+  let frame = 0;
+  let initialized = false;
+  function onVisibility() {
+    cancelAnimationFrame(frame);
+    if (!initialized || document.hidden) return;
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (!document.hidden) signal("frame");
+      });
+    });
+  }
+  document.addEventListener("visibilitychange", onVisibility);
+  // A browser toolbar can change the content area during first paint.
+  window.addEventListener("resize", onVisibility);
+  window.addEventListener("load", () => {
+    initialized = true;
+    signal("ready");
+    onVisibility();
+  });
+</script>
+</html>
