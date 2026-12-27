@@ -1,129 +1,124 @@
 # Windows performance measurements
 
-**Blood Browser 0.1.0, 27 December 2026.** With 100 pages from one site fully loaded, Blood used 955 MiB of private RAM. That was 39.3% less private RAM than Chrome and 37.8% less private RAM than Edge. The median time to the first visible page after restoring those 100 tabs was 484 ms in Blood, 582 ms in Chrome and 753 ms in Edge.
+**Blood Browser 0.2.0 · 27 December 2026**
 
-With 20 loaded pages, Blood used 35.1% less private RAM than Chrome on one site and 3.4% more private RAM than Chrome across 20 sites. Chrome and Edge finished loading all 20 documents sooner, switched faster during the first pass after a 20-tab restart and scored higher in Speedometer 3.1.
+With **100 loaded tabs from one site**, Blood used 948 MiB of private RAM, 40.1% less than Chrome and 38.4% less than Edge. Reopening the session took 533 ms to the first visible page in Blood, 571 ms in Chrome and 923 ms in Edge.
 
-The tab comparison covered 72 launches and 2,520 tab switches on one Windows computer. Each scenario used three trials per browser and synthetic documents served locally. We measured the first pass through restored tabs separately because each deferred tab has to fetch its page when selected. The memory figures immediately after a restart depend on how many documents each browser loads ahead of time.
+**Time to load the whole session.** On a fresh launch with those 100 URLs, Blood showed the first page in 606 ms and took 4.34 seconds to initialize all the pages. Chrome finished the set in 1.94 seconds and Edge in 2.45 seconds. Both also scored higher on Speedometer 3.1. With 20 pages from different sites, Blood used more private RAM than either browser.
+
+Each browser completed three trials per workload on one Windows machine. The session comparison covered 72 launches and 2,520 tab switches. These are synthetic local pages. The tables show medians. Parentheses give the smallest and largest results across the three trials.
 
 ## First visible document
 
-Values in milliseconds are the median followed by the minimum and maximum of three trials. Shorter times are better. Timing starts just before process creation and stops when the local server receives the visible page's signal after two animation frame callbacks at the calibrated viewport. A resize schedules two new callbacks. The clock keeps running until the dimensions match. This includes engine startup, document loading and signaling. It does not measure physical display latency.
+Shorter times are better. The timer starts before process creation. It ends when the visible page sends a local signal after loading and two animation frame callbacks at the calibrated size. It includes engine startup and signaling. It cannot measure physical display latency.
 
-| Launch | Blood | Chrome | Edge |
-| --- | --- | --- | --- |
-| 1 tab, fresh profile | 560 (497–562) | 564 (534–570) | 573 (561–590) |
-| 1 tab, restart | 478 (472–483) | 585 (524–585) | 476 (469–494) |
-| 20 tabs, one site, fresh profile | 547 (539–557) | 703 (667–754) | 1151 (1040–1169) |
-| 20 tabs, one site, restart | 493 (471–538) | 545 (531–582) | 523 (518–532) |
-| 20 tabs, 20 sites, fresh profile | 584 (580–601) | 710 (703–888) | 1055 (1017–1210) |
-| 20 tabs, 20 sites, restart | 495 (482–512) | 529 (521–545) | 526 (519–580) |
+| Workload | Launch | Blood (ms) | Chrome (ms) | Edge (ms) |
+| --- | --- | --- | --- | --- |
+| 1 tab | Fresh | 527 (486–543) | 570 (534–641) | 556 (551–598) |
+| 1 tab | Restart | 535 (486–571) | 529 (496–529) | 495 (495–520) |
+| 20 tabs, 1 site | Fresh | 565 (548–568) | 703 (676–709) | 1097 (1071–1127) |
+| 20 tabs, 1 site | Restart | 493 (490–568) | 531 (525–557) | 541 (540–624) |
+| 20 tabs, 20 sites | Fresh | 594 (591–635) | 780 (726–785) | 1094 (1055–1219) |
+| 20 tabs, 20 sites | Restart | 507 (498–568) | 544 (538–563) | 534 (526–595) |
+| 100 tabs, 1 site | Fresh | 606 (578–792) | 1934 (1542–1960) | 2318 (2010–2351) |
+| 100 tabs, 1 site | Restart | 533 (470–567) | 571 (560–580) | 923 (811–1018) |
 
-## All 20 pages loaded
+## Loaded tabs
 
-Each browser received all 20 URLs in a fresh profile. The server verified 20 distinct loads before sampling. Private RAM is the resident private working set of the browser process tree. Parentheses show the minimum and maximum across three trials. Private commit may include paged-out memory. The CPU percentage is relative to the whole machine.
+On a fresh launch the test passes every URL to the browser and checks that all pages initialize. Private RAM is the sum of resident private working sets in the browser job. Idle CPU is a share of the whole machine. Switch time gives the median and 95th percentile for a full pass through the tabs, summarized across trials. The last load signal can arrive before the visible page completes its two animation frames.
 
-### Twenty URLs on one site
-
-| Browser | Private RAM in MiB (range) | Private commit (MiB) | Idle CPU | All loaded (ms) | Switch median / p95 (ms) |
+| Workload | Browser | Private RAM (MiB) | Idle CPU | All loaded (ms) | Switch median / p95 (ms) |
 | --- | --- | --- | --- | --- | --- |
-| Blood | 261.3 (259.9–275.8) | 405.4 | 0.254% | 1073 | 13.0 / 18.0 |
-| Chrome | 402.4 (398.4–402.9) | 691.0 | 0.117% | 702 | 14.9 / 17.1 |
-| Edge | 378.6 (378.3–382.8) | 708.7 | 0.156% | 950 | 17.9 / 19.7 |
+| 20 tabs, 1 site | Blood | 264.0 (261.2–284.0) | 0.176% | 1120 | 13.9 / 17.1 |
+| 20 tabs, 1 site | Chrome | 394.9 (392.7–398.4) | 0.059% | 730 | 13.9 / 16.0 |
+| 20 tabs, 1 site | Edge | 381.2 (378.7–384.1) | 0.098% | 918 | 18.3 / 21.3 |
+| 20 tabs, 20 sites | Blood | 413.4 (409.9–419.9) | 0.352% | 1232 | 15.8 / 19.8 |
+| 20 tabs, 20 sites | Chrome | 398.4 (397.4–403.9) | 0.078% | 719 | 14.4 / 16.2 |
+| 20 tabs, 20 sites | Edge | 382.0 (379.1–387.0) | 0.176% | 911 | 18.2 / 20.6 |
+| 100 tabs, 1 site | Blood | 948.2 (935.8–963.5) | 0.469% | 4340 | 18.6 / 21.8 |
+| 100 tabs, 1 site | Chrome | 1583.1 (1559.7–1598.8) | 0.371% | 1936 | 15.7 / 18.6 |
+| 100 tabs, 1 site | Edge | 1539.3 (1538.4–1543.0) | 0.410% | 2455 | 23.5 / 32.0 |
 
-**Variation between runs.** The [prior build's trials](https://github.com/arthamegayasa/blood-browser/blob/20545cc669bdd1404e3be261774b43f0005b0d10/docs/measurements/single-site.json) recorded 290.45 MiB in Blood and 401.39 MiB in Chrome, a 27.6% difference. That build ran the same browsing logic before the build scripts removed checkout-specific identifiers. The Blood jobs contained 12–13 processes then and 11–12 in this run. The 30% memory goal was met in the current set and missed in the earlier one. This variation cannot be attributed to a change in compiler paths.
+The [renderer policy](adr/0002-session-lifecycle.md) allows related documents to share processes and retains site isolation. With 100 URLs from one site, the Blood job used 36–39 processes compared with 107 in Chrome and Edge. With 20 distinct sites the counts were 24 and 27 respectively.
 
-### Twenty distinct sites
+## First pass after a restart
 
-| Browser | Private RAM in MiB (range) | Private commit (MiB) | Idle CPU | All loaded (ms) | Switch median / p95 (ms) |
+Blood restores tab metadata and initially requests only the selected page. Other browsers may issue requests ahead of time. Check the number of loaded pages alongside RAM. The first pass includes the wait for each deferred page. Every trial visited all pages, returned to its starting tab and verified that all documents had initialized by the end.
+
+| Workload | Browser | Loaded at sample | Private RAM (MiB) | Idle CPU | Switch median / p95 (ms) |
 | --- | --- | --- | --- | --- | --- |
-| Blood | 415.2 (413.4–416.0) | 651.1 | 0.430% | 1146 | 15.6 / 17.2 |
-| Chrome | 401.6 (392.3–406.9) | 691.1 | 0.059% | 712 | 14.8 / 17.4 |
-| Edge | 384.2 (382.5–384.9) | 710.5 | 0.137% | 889 | 18.2 / 20.1 |
+| 20 tabs, 1 site | Blood | 1 | 105.5 | 0.098% | 59.3 / 64.1 |
+| 20 tabs, 1 site | Chrome | 18 | 355.2 | 2.656% | 14.2 / 90.7 |
+| 20 tabs, 1 site | Edge | 13 | 272.2 | 1.172% | 18.2 / 92.5 |
+| 20 tabs, 20 sites | Blood | 1 | 107.7 | 0.195% | 62.0 / 106.5 |
+| 20 tabs, 20 sites | Chrome | 18–19 | 361.8 | 2.519% | 14.6 / 27.1 |
+| 20 tabs, 20 sites | Edge | 13 | 278.0 | 1.211% | 18.6 / 98.5 |
+| 100 tabs, 1 site | Blood | 1 | 106.5 | 0.137% | 61.1 / 73.8 |
+| 100 tabs, 1 site | Chrome | 18 | 377.8 | 2.051% | 86.5 / 106.9 |
+| 100 tabs, 1 site | Edge | 13–16 | 314.2 | 1.640% | 96.8 / 106.3 |
 
-The time for all documents counts load signals, including those from hidden pages. The visible document uses a later two-frame signal. Idle CPU comes from a five-second interval after four seconds of settling. Switch times are the medians of three per-trial statistics, each computed over one full cycle of 20 switches. A trial's p95 is the 19th ordered time.
-
-## Restart with 20 saved tabs
-
-Each browser was closed normally and reopened with the same profile. The loaded column is the observed range at the end of memory sampling. The first switch cycle includes any deferred page loads. The harness checked that the full cycle reached every page and returned to the starting tab.
-
-| Sites | Browser | Loaded of 20 | Private RAM (MiB) | Idle CPU | Switch median (ms) | Switch p95 (ms) |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | Blood | 1 | 107.3 | 0.020% | 56.9 | 61.4 |
-| 1 | Chrome | 18–19 | 358.4 | 2.070% | 14.5 | 17.2 |
-| 1 | Edge | 13 | 273.2 | 1.172% | 18.6 | 98.0 |
-| 20 | Blood | 1 | 103.5 | 0.273% | 60.2 | 101.7 |
-| 20 | Chrome | 18 | 355.5 | 2.265% | 14.6 | 80.9 |
-| 20 | Edge | 13–16 | 316.3 | 1.758% | 18.4 | 89.9 |
-
-## Scaling to 100 tabs
-
-This comparison uses 100 distinct local URLs on one site. Fresh launches load every page before memory sampling. After restarting, each browser chooses which pages to load first. The final column covers the first full cycle of 100 switches, including any on-demand page loads. It shows the median of the three trial medians and the median of the three p95 times.
-
-| Browser | Launch | First page in ms (range) | Loaded of 100 | Private RAM (MiB) | Switch median / p95 (ms) |
-| --- | --- | --- | --- | --- | --- |
-| Blood | Fresh | 577 (576–608) | 100 | 954.6 | 18.5 / 24.9 |
-| Blood | Restart | 484 (472–500) | 1 | 105.0 | 59.1 / 77.0 |
-| Chrome | Fresh | 1880 (1736–2007) | 100 | 1571.6 | 17.2 / 20.2 |
-| Chrome | Restart | 582 (555–639) | 18 | 383.2 | 81.6 / 90.5 |
-| Edge | Fresh | 2228 (2220–2252) | 100 | 1533.8 | 24.3 / 25.6 |
-| Edge | Restart | 753 (717–768) | 13–16 | 303.3 | 96.1 / 118.0 |
-
-On restart, the first pass through 100 tabs was faster in Blood. All three browsers deferred most pages in this larger session. With all 100 documents already loaded, Chrome had the shortest median switch time.
+For 20 restored tabs, Blood took longer than Chrome and Edge to visit each page for the first time. At 100 restored tabs Blood had the lowest median first-pass switch time. Once all 100 pages were already loaded, Chrome had the lowest median switch time.
 
 ## Blood controls with 100 saved tabs
 
-This separate test starts by opening 100 local pages and closing the window. Each restart loaded exactly one document before input. A window counted as responsive when it answered a Windows message. It could do this before the selected document was ready. Control timings include synchronous messages and a paint request, excluding device input and monitor latency.
+Both versions ran on this machine with the same 100 local pages. The [0.1 harness](https://github.com/arthamegayasa/blood-browser/blob/a52f6cead8f373e19297af65f0259d24cedab327/benchmarks/native_controls.py) and [0.2 harness](../benchmarks/native_controls.py) differ only in the two click positions. The runs were sequential, without alternating versions. Each restart loaded just the active page before input.
 
-| Action | Median (ms) | Run 1 | Run 2 | Run 3 |
-| --- | --- | --- | --- | --- |
-| Initial launch, window responds | 253.42 | 253.42 | 234.46 | 281.07 |
-| Initial launch, first visible document | 555.04 | 555.04 | 545.58 | 637.53 |
-| Restart, window responds | 214.21 | 207.85 | 236.17 | 214.21 |
-| Restart, first visible document | 548.10 | 513.27 | 577.80 | 548.10 |
-| Open tab search and filter to tab 100 | 21.79 | 20.73 | 24.81 | 21.79 |
-| Select and display that deferred page | 61.02 | 53.41 | 70.93 | 61.02 |
-| Create a new tab and reveal the search field | 29.99 | 25.53 | 30.90 | 29.99 |
+| Action | Blood 0.1.0 (ms) | Blood 0.2.0 (ms) |
+| --- | --- | --- |
+| First window response, fresh profile | 291.04 (258.89–297.84) | 239.56 (236.07–255.30) |
+| First visible page, fresh profile | 651.40 (580.49–676.12) | 550.03 (543.85–612.09) |
+| First window response, restart | 215.59 (202.02–237.45) | 188.05 (174.57–222.51) |
+| First visible page, restart | 532.55 (529.66–605.09) | 501.78 (498.70–589.41) |
+| Open and filter tab search | 23.32 (22.47–28.09) | 22.78 (22.73–24.81) |
+| Select and load tab 100 | 66.08 (52.83–92.38) | 68.87 (58.38–70.08) |
+| Open a new tab | 32.77 (27.07–38.89) | 25.43 (20.81–25.73) |
+
+The controls test uses a fixed outer window and times the first response to a Windows message. The cross-browser test fixes the page viewport. Neither clears the operating system cache or measures the first keystroke after a cold boot. Small differences can be run-to-run variation.
 
 ## Speedometer 3.1
 
-Higher scores are better. Each of nine runs used ten iterations, twenty suites and 580 steps of the [pinned Speedometer release](https://github.com/WebKit/Speedometer/tree/1386415be8fef2f6b6bbdbe1828872471c5d802a). The median uses three full runs per browser. Each run's score is the mean reported by Speedometer. The document was visible during the tests and unfocused at the results screen on the private desktop, so these scores should only be compared within this set.
+Higher scores are better on this web application workload. Each trial ran 20 suites for ten iterations and completed 580 steps. The private desktop reported the results page as visible and unfocused for every trial. Compare scores only within this set.
 
-| Browser | Median score | Run 1 | Run 2 | Run 3 |
+| Browser | Median | Trial 1 | Trial 2 | Trial 3 |
 | --- | --- | --- | --- | --- |
-| Blood | 16.31 | 16.31 | 16.26 | 16.45 |
-| Chrome | 21.83 | 21.83 | 21.17 | 22.31 |
-| Edge | 21.34 | 21.34 | 22.51 | 20.93 |
+| Blood | 16.89 | 17.16 | 16.48 | 16.89 |
+| Chrome | 21.40 | 20.99 | 22.29 | 21.40 |
+| Edge | 21.34 | 21.23 | 21.34 | 22.10 |
 
-## How the results compare with the goals
+## Performance goals
+
+These are the thresholds used for the [0.1 measurements](performance-0.1.md). Each result evaluates the sample median on this machine.
 
 | Measure | Observed | Goal | Result |
 | --- | --- | --- | --- |
-| 100-tab window response after restart | 214.2 ms | Under 1000 ms | Met |
-| Open and filter 100 tabs | 21.8 ms | Under 30 ms | Met |
-| Open a new tab | 30.0 ms | Under 50 ms | Met |
-| Switch, one site, loaded | 13.0 ms | Under 50 ms | Met |
-| Switch, one site, first pass after restart | 56.9 ms | Under 50 ms | Missed |
-| Idle CPU, one site, loaded | 0.254% | Under 1% | Met |
-| Private RAM vs Chrome, one site | 35.1% less | At least 30% less | Met |
-| First page after restart, one site | 493 ms | Faster than both | Met |
-| Switch, 20 sites, loaded | 15.6 ms | Under 50 ms | Met |
-| Switch, 20 sites, first pass after restart | 60.2 ms | Under 50 ms | Missed |
-| Idle CPU, 20 sites, loaded | 0.430% | Under 1% | Met |
-| Private RAM vs Chrome, 20 sites | 3.4% more | At least 30% less | Missed |
-| First page after restart, 20 sites | 495 ms | Faster than both | Met |
-| Speedometer 3.1 vs Chrome | -25.3% | Match or exceed | Missed |
-| Speedometer 3.1 vs Edge | -23.5% | Match or exceed | Missed |
-
-A fresh browser profile still benefits from operating-system caches. The harness does not flush disk caches or time the first native input across all three applications. The 253 ms fresh-profile and 214 ms restart measurements time the first Windows message response. They cannot establish the 500 ms cold-start and 200 ms warm-start interface goals under real user input. The threshold checks compare sample medians only. Three trials on one system are insufficient for a general performance claim.
+| 100-tab window response on restart | 188.05 ms | Under 1000 ms | Met |
+| Open and filter 100 tabs | 22.78 ms | Under 30 ms | Met |
+| Open a new tab | 25.43 ms | Under 50 ms | Met |
+| Switch, 20 tabs, 1 site, loaded | 13.9 ms | Under 50 ms | Met |
+| Switch, 20 tabs, 1 site, first pass after restart | 59.3 ms | Under 50 ms | Missed |
+| Idle CPU, 20 tabs, 1 site, loaded | 0.176% | Under 1% | Met |
+| Private RAM vs Chrome, 20 tabs, 1 site | 33.2% less | At least 30% less | Met |
+| First page on restart, 20 tabs, 1 site | 493 ms | Faster than both | Met |
+| Switch, 20 tabs, 20 sites, loaded | 15.8 ms | Under 50 ms | Met |
+| Switch, 20 tabs, 20 sites, first pass after restart | 62.0 ms | Under 50 ms | Missed |
+| Idle CPU, 20 tabs, 20 sites, loaded | 0.352% | Under 1% | Met |
+| Private RAM vs Chrome, 20 tabs, 20 sites | 3.7% more | At least 30% less | Missed |
+| First page on restart, 20 tabs, 20 sites | 507 ms | Faster than both | Met |
+| Speedometer 3.1 vs Chrome | -21.1% | Match or exceed | Missed |
+| Speedometer 3.1 vs Edge | -20.9% | Match or exceed | Missed |
 
 ## Reproduce and inspect
 
-- Windows build 10.0.26300 with 16 logical processors. Blood 0.1.0.0 used CEF 156.0.35.0 and Chromium 156.0.8078.149. Chrome was 159.0.8154.113 and Edge was 159.0.4402.78. Engine versions differ.
-- The [tab harness](../benchmarks/README.md) targeted a 1040 × 612 CSS pixel content area. The [Speedometer harness](../benchmarks/SPEEDOMETER.md) targeted 1040 × 720. Both accepted a maximum deviation of two CSS pixels and used a common device pixel ratio of 1.375. Browser order rotated between trials. Each launch used a private desktop and Windows job. Chrome and Edge ran with `--test-type=browser` to keep a warning from reducing the first tab’s viewport. All three browsers had background networking limited for the test.
-- The tab comparisons used identical HTML served from one or twenty loopback IP addresses. There was no internet latency, account activity or extension workload. Browser services, shared allocations, graphics memory outside the job and other system activity can affect comparisons. Results cannot predict battery life or all real-world browsing.
-- Current Safari was not tested. [Apple's Safari guidance](https://support.apple.com/en-us/102665) describes platform availability. A current Apple device and a comparable protocol are needed for that comparison.
+- Windows build 10.0.26300, 16 logical processors. Blood 0.2.0.0 used CEF 156.0.35.0 with Chromium 156.0.8078.149. Chrome was 159.0.8154.113 and Edge was 159.0.4402.78. The browser engines differ in version.
+- The [session harness](../benchmarks/README.md) calibrated a 1040 × 612 CSS pixel viewport. The [Speedometer harness](../benchmarks/SPEEDOMETER.md) used 1040 × 720. Both accepted a two-pixel tolerance with a common device pixel ratio of 1.375. Browser order rotated between trials.
+- Each launch ran in a private Windows desktop and job. A restart reused only its paired synthetic profile. The harness limited background networking and disabled native window occlusion detection. Chrome and Edge used `--test-type=browser` to preserve viewport size. The Chromium sandbox stayed enabled.
+- After four seconds to settle, the session harness sampled CPU over five seconds and collected memory counters before cycling tabs. The fixture ran on one or twenty loopback IPs. This omits internet latency, account activity and extensions. Shared pages, GPU allocations, background services and other work on the machine can affect the comparison.
+- No Safari measurements were available on this Windows computer. These results cannot establish universal performance or battery life.
 
-The local Windows x64 package came from [these build inputs](https://github.com/arthamegayasa/blood-browser/tree/9a645e6ac2b62377fbafd78eda6fd924afdd580f). Two builds in different folders on the same computer produced byte-identical ZIPs with SHA-256 `04d5b60dca57350ab28d439be90e4726b2c24c198ef940ad95d045985ad98cbb`. This checks repeatability with this toolchain and Windows SDK. The public repository contains source and measurements only.
+## Package verification
 
-Raw samples and build fingerprints are available for [one site](measurements/single-site.json), [twenty sites](measurements/multi-site.json), [100 tabs](measurements/large-session.json), [native controls](measurements/controls.json) and [Speedometer](measurements/speedometer.json). All reports have `complete` set to `true`.
+Two builds from [the same source revision](https://github.com/arthamegayasa/blood-browser/tree/18fea8e7533868afce088c253d0d8d54628d8d7a) in different directories on this Windows machine produced identical 23-file portable ZIPs. One build started from a clean Git archive with only the pinned toolchains. The package size was 177,127,735 bytes. Its SHA-256 was `a96d945988b401441f3713e3f4b217cd1b425174d9f35bed4c2077bba80f6984`. These results establish repeatability on the tested toolchain and SDK.
+
+The extracted package passed 72 desktop checks. A separate walkthrough changed all 62 saved settings using native controls, reopened the profile and checked the full reset. The measured Blood and policy DLLs matched the extracted files byte for byte. The public repository contains the source and measurement records. The portable ZIP stays local.
+
+Inspect the full samples and build fingerprints for [one site](measurements/0.2/single-site.json), [twenty sites](measurements/0.2/multi-site.json), [100 tabs](measurements/0.2/large-session.json), [0.1 controls](measurements/0.2/baseline-controls.json), [0.2 controls](measurements/0.2/controls.json) and [Speedometer](measurements/0.2/speedometer.json). All six reports have `complete` set to `true`.

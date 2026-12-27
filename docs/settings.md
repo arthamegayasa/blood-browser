@@ -4,6 +4,8 @@ Open **Settings** with **Ctrl+,**, the gear at the bottom of the sidebar or the 
 
 ![Appearance settings with tab placement, sidebar, favorites and theme controls](images/settings.png)
 
+[Tabs and workspaces](images/workspace.png) · [Privacy and sites](images/privacy.png) · [Performance](images/performance.png)
+
 **Find a setting.** Press Ctrl+F and type part of a label, description, category or choice. For example, search for `Vertical`, `sleep` or `Bahasa Indonesia`. An exact label comes first, followed by partial labels and other matches. For example, “Tracker filter” selects the privacy control and “Tracker filter button” changes toolbar visibility. Press Esc once to clear your search and again to return to browsing. The back arrow and Alt+Left return immediately.
 
 **Change a value.** Click a switch, menu, theme or color. For keyboard use, press Down to enter the results, use Up and Down to navigate and Left or Right to step through values. Enter or Space opens the selected control. Tab and Shift+Tab cycle between the search field, results and categories. Use Page Up, Page Down, Home and End in a list. Drag the scrollbar to move through longer lists.
