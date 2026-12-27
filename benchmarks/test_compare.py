@@ -1,11 +1,24 @@
 """Static checks for how benchmark samples are accepted and reported."""
 import unittest
-
+from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import urlparse
+
 from compare import decode_signal, summarize, validate_cycle, workload
+from windows import Browser
 
 
 class SampleTests(unittest.TestCase):
+    def test_desktop_trials_keep_the_resolver_limit_without_a_first_tab_infobar(self):
+        with patch("windows.executable", return_value=Path("browser.exe")):
+            for name in ("Chrome", "Edge"):
+                for urls in ([], ["http://127.0.0.1/"]):
+                    flags = Browser(name, Path("isolated"), urls).command()
+                    self.assertIn("--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.*", flags)
+                    self.assertIn("--test-type=browser", flags)
+                    self.assertIn("--user-data-dir=isolated", flags)
+                    self.assertNotIn("--no-sandbox", flags)
+
     def test_transient_window_size_cannot_win_a_timing_sample(self):
         with workload(1) as (_, fixture):
             fixture.target = (1040, 612, 1.375)

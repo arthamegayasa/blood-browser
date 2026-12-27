@@ -80,8 +80,10 @@ class Browser:
         if self.name == "Blood":
             cmd.append(f"--blood-profile={self.folder}")
         else:
+            # The local resolver restriction triggers a 56 CSS px infobar in
+            # Chrome's first tab only. Test mode keeps all viewports identical.
             cmd.extend([f"--user-data-dir={self.folder}", "--no-first-run", "--no-default-browser-check",
-                        "--disable-background-mode"])
+                        "--disable-background-mode", "--test-type=browser"])
             if not self.urls:
                 cmd.append("--restore-last-session")
         return cmd + self.urls
