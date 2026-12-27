@@ -116,7 +116,9 @@ void Browser::LayoutPages() {
   for (int id : {active_, split_}) {
     if (!id || !Visible(id)) continue;
     auto tab = Get(id);
-    if (tab && tab->view && tab->error.empty() && !tab->closing) targets[PageSlot(id)] = tab;
+    // SelectTab runs layout before a waiting page acquires its view. Keep
+    // the pane mapped across that gap, while immediately hiding the old view.
+    if (tab && !tab->page.url.empty() && tab->error.empty() && !tab->closing) targets[PageSlot(id)] = tab;
   }
   // Hide both previous views before moving one between panes.
   for (size_t i = 0; i < surfaces_.size(); ++i) {
@@ -133,7 +135,7 @@ void Browser::LayoutPages() {
   }
   for (size_t i = 0; i < surfaces_.size(); ++i) {
     auto tab = targets[i];
-    if (!tab) continue;
+    if (!tab || !tab->view) continue;
     auto& pane = surfaces_[i];
     const auto area = PageRect(tab->id);
     if (!pane.Ensure(window_, area)) {

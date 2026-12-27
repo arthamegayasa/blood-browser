@@ -12,6 +12,8 @@ Hide the outgoing view before showing or moving another. A host can contain many
 
 CEF creates the underlying document when attaching the view. Hiding a view only before attachment allowed background documents to report themselves visible. Attach with a sized viewport, complete a visibility transition and then navigate. If Home or Settings covers the host, temporarily show it outside the client area with focus disabled. Test page visibility and native input separately on every CEF upgrade. Merely checking whether a Win32 child is hidden missed both errors.
 
+Selecting a waiting page hides the previous document immediately and keeps the shared window visible while the new view attaches. Hiding and showing the whole window on each selection grew slower as more views accumulated. Home, Settings and a failed attachment still hide the pane. The desktop regression test checks the native window events and uses Home to confirm that it can detect a hide.
+
 ## Loading and recovery
 
 A restored page has no network request until selected, opened in a split pane or explicitly requested with **Load waiting tabs** in its workspace. This action leaves other workspaces and live sleeping pages alone. The optional spare remains a single blank document.

@@ -10,6 +10,7 @@ python -B benchmarks/compare.py --tabs 100 --skip-single
 python -B benchmarks/compare.py --tabs 100 --launch-switch
 python -B benchmarks/reading.py
 python -B benchmarks/native_controls.py
+python -B benchmarks/waiting_tabs.py
 python -B benchmarks/history_search.py
 python -B benchmarks/session_writes.py
 ```
@@ -69,6 +70,12 @@ Keep all 24 timings per trial. Summarize each of the four directions with a medi
 `native_controls.py` creates 100 real tabs on a single loopback origin, closes the application normally, and launches it again. It records the first response to a Windows message from the visible main window and the first document's two-frame signal on both launches. The fields with the `fresh_` prefix describe the initial launch. The rest describe the restart. Then it opens tab search, filters to the last tab, confirms that selecting it loads the right page, and opens a new tab.
 
 The control durations include synchronous Win32 messages and a paint request. They exclude physical input, keyboard latency and the time for a monitor to display the result. These controls belong to Blood. The test does not infer comparable numbers for other interfaces. Use `--tabs 20 --trials 1` for a quick check.
+
+### Loading waiting tabs
+
+`waiting_tabs.py` compares two ways to use the same 20- or 100-tab Blood session. Each pair starts with a new test profile and one site. It opens all pages, closes the browser, then restarts twice. The order alternates across trials. One restart leaves the saved pages waiting. The other invokes **Load waiting tabs** from the command palette. The test sends input only to the private desktop and checks for unexpected document requests before the command.
+
+In both cases the first tab is visible for at least 750 ms before the test checks the initial state. The preparation timer includes opening the palette, submitting the command and waiting for all page initialization signals. Four seconds after preparation or the initial check, the test samples private RAM and cycles through each tab once. The preparation time and memory cost matter when comparing switch latency. This is a separate Blood-only test.
 
 ### History search
 
