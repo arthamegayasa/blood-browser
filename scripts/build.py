@@ -9,7 +9,8 @@ import shutil
 from branding import brand
 from toolchain import APP, BLOOD, CEF, LLVM, OUT, ROOT, WORK, configure, run
 
-# Keep CEF's __FILE__ diagnostics useful without embedding the checkout path.
+# Remap __FILE__ diagnostics and pass source files relative to the working
+# directory below. Clang also uses the input name in anonymous namespace IDs.
 FLAGS = ["/nologo", "/std:c++20", "/MT", "/utf-8", "/c", "/EHsc", "/O2",
          "/Brepro", f"/clang:-ffile-prefix-map={ROOT}=.",
          "/DNDEBUG", "/DCEF_API_VERSION=15600", "/DCEF_USE_BOOTSTRAP", "/DNOMINMAX",
@@ -33,13 +34,14 @@ def wrapper():
     def compile_one(file):
         obj = cache / (str(file.relative_to(src)).replace("\\", "_") + ".obj")
         if not obj.exists() or obj.stat().st_mtime_ns < max(file.stat().st_mtime_ns, configuration):
-            run(LLVM / "clang-cl.exe", *FLAGS, "/DWRAPPING_CEF_SHARED", "-Wno-undefined-var-template", f"/Fo{obj}", file)
+            run(LLVM / "clang-cl.exe", *FLAGS, "/DWRAPPING_CEF_SHARED", "-Wno-undefined-var-template", f"/Fo{obj}",
+                file.relative_to(ROOT))
         return obj
 
     with ThreadPoolExecutor(max_workers=JOBS) as pool:
         objects = list(pool.map(compile_one, sources))
     if not target.exists() or any(o.stat().st_mtime > target.stat().st_mtime for o in objects):
-        run(LLVM / "llvm-lib.exe", f"/out:{target}", *objects)
+        run(LLVM / "llvm-lib.exe", f"/out:{target}", *(obj.relative_to(ROOT) for obj in objects))
     print(f"CEF wrapper ready ({len(objects)} objects)", flush=True)
 
 
@@ -90,7 +92,7 @@ def build_native():
         obj = OUT / f"{file.stem}.obj"
         if not obj.exists() or any(s.stat().st_mtime > obj.stat().st_mtime for s in [file, *headers]):
             run(LLVM / "clang-cl.exe", *FLAGS, "/W4", "/WX", "-Wno-unused-parameter", "-Wno-missing-field-initializers", f"/I{OUT}",
-                f"/Fo{obj}", file)
+                f"/Fo{obj}", file.relative_to(ROOT))
         return obj
 
     with ThreadPoolExecutor(max_workers=JOBS) as pool:
