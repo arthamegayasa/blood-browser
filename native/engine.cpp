@@ -150,7 +150,14 @@ class Client final : public CefClient,
     if (!frame->IsMain()) return false;
     const Text url = req->GetURL().ToWString();
     if (id_ == kSpare) return url != L"about:blank";
-    if (WebUrl(url)) return false;
+    if (WebUrl(url)) {
+      if (auto t = owner_.Get(id_); t && !t->navigating) {
+        t->navigating = true;
+        t->progress = 0;
+        owner_.RedrawTab(id_);
+      }
+      return false;
+    }
     if (owner_.Visible(id_)) owner_.Notify(L"Only HTTP and HTTPS pages are allowed");
     return true;
   }
@@ -174,7 +181,7 @@ class Client final : public CefClient,
   void OnRenderProcessTerminated(Web, TerminationStatus, int, const CefString&) override {
     if (auto t = owner_.Get(id_)) {
       t->error = L"This tab stopped unexpectedly";
-      t->loading = t->frozen = t->wantFrozen = false;
+      t->loading = t->navigating = t->frozen = t->wantFrozen = false;
       t->transition = 0;
       t->probe = {};
       owner_.Layout();
@@ -187,7 +194,7 @@ class Client final : public CefClient,
   }
   void OnLoadingProgressChange(Web, double progress) override {
     auto t = owner_.Get(id_);
-    if (!t) return;
+    if (!t || !t->navigating) return;
     if (static_cast<int>(t->progress * 50) != static_cast<int>(progress * 50)) {
       t->progress = std::clamp(progress, 0.0, 1.0);
       if (owner_.Visible(id_) && t->loading) owner_.RedrawProgress();
@@ -228,17 +235,24 @@ class Client final : public CefClient,
         t->probe = {};
         if (t->frozen || t->transition) SetLifecycle(*t, false);
       }
+      const bool controlsChanged = t->back != back || t->forward != forward;
       t->loading = loading;
       t->back = back;
       t->forward = forward;
-      if (!loading) owner_.Loaded(id_);
-      owner_.RedrawTab(id_);
+      // An iframe starting or finishing a request must not replace Reload
+      // with Stop or invalidate the entire native window.
+      const bool finished = !loading && t->navigating;
+      if (finished) {
+        t->navigating = false;
+        owner_.Loaded(id_);
+      }
+      if (finished || controlsChanged) owner_.RedrawTab(id_);
     }
   }
   void OnLoadStart(Web, CefRefPtr<CefFrame> frame, TransitionType) override {
     if (frame->IsMain()) {
       if (auto t = owner_.Get(id_)) {
-        t->committed = true;
+        t->navigating = t->committed = true;
         t->attachment = false;
         if (!t->error.empty()) {
           t->error.clear();

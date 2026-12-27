@@ -452,7 +452,7 @@ void Browser::CancelExit(int id) {
   // Earlier pages that have already closed become deferred tabs.
   for (auto& tab : tabs_) {
     if (!tab->web) {
-      tab->loading = tab->frozen = tab->wantFrozen = false;
+      tab->loading = tab->navigating = tab->frozen = tab->wantFrozen = false;
       tab->transition = 0;
       tab->probe = {};
       tab->back = tab->forward = false;

@@ -6,6 +6,7 @@ Use 64-bit Python 3.13 with `pywin32`, a current Windows 11 desktop, a release b
 python -B -m unittest discover -s benchmarks
 python -B benchmarks/compare.py
 python -B benchmarks/compare.py --skip-single --sites 20
+python -B benchmarks/compare.py --tabs 100 --skip-single
 python -B benchmarks/native_controls.py
 ```
 
@@ -21,7 +22,7 @@ Each invocation writes JSON in `.scratch/bench-work/` with version information, 
 
 1. Before measurement, calibrate each browser's outer window to the same 1040 × 612 CSS pixel viewport. Require a maximum deviation of two pixels and identical device pixel ratios. For a smaller display, pass `--viewport WIDTH HEIGHT` to all comparisons. Disable Chromium's native window occlusion detection in every test browser so an inactive desktop can still render the selected page.
 2. Create a fresh profile and a separate Windows desktop for each launch. Only a clean restart reuses that profile. Start the test process suspended, attach a private Windows job object, then resume. The job scopes process counters and cleanup to the test. No global keyboard events, browser debugging ports or personal profiles are used.
-3. Open one synthetic document, then close normally with `WM_CLOSE`. Relaunch with saved tabs using Blood's normal session restoration or `--restore-last-session` in Chrome and Edge. Repeat with a new profile and 20 distinct URLs. The fixture is an uncached local HTML document with 160 sections, progress controls and a filter. The default shares a single loopback IP. The second command uses 20 distinct loopback IPs with identical content. Each listener binds only its assigned address. This separates repeated visits to a single site from the cost of many different sites.
+3. Open one synthetic document, then close normally with `WM_CLOSE`. Relaunch with saved tabs using Blood's normal session restoration or `--restore-last-session` in Chrome and Edge. Repeat with a new profile and 20 distinct URLs. The fixture is an uncached local HTML document with 160 sections, progress controls and a filter. The default shares a single loopback IP. The second command uses 20 distinct loopback IPs with identical content. Each listener binds only its assigned address. This separates repeated visits to a single site from the cost of many different sites. The third tab comparison scales the one-site workload to 100 distinct URLs.
 4. For the fresh URL launch, wait for every page to initialize. For the restart, wait for the first visible page and let each browser choose its own background loading policy. Allow four seconds to settle, then sample process CPU over five seconds and measure memory immediately afterward.
 5. On multi-tab runs, send the [native Next Tab command](https://github.com/chromium/chromium/blob/main/chrome/app/chrome_command_ids.h) to the identified trial window. After each newly visible page signals readiness, wait 120 ms before switching again. Require a full cycle through every distinct page and a return to the starting tab. Confirm all pages initialized by the end and require a clean browser exit. An error aborts the run.
 

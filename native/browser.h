@@ -133,7 +133,9 @@ struct Tab {
   CefRefPtr<CefRegistration> observer;
   std::shared_ptr<SiteIcon> icon;
   double progress = 0;
-  bool creating = false, loading = false, committed = false, back = false, forward = false;
+  // CEF's loading state includes child frames. The toolbar follows main-frame navigation.
+  bool creating = false, loading = false, navigating = false, committed = false;
+  bool back = false, forward = false;
   bool capturing = false, frozen = false, muted = false;
   MediaProbe probe;
   int transition = 0;

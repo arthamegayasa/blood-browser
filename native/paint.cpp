@@ -65,7 +65,7 @@ void Browser::Paint(HDC print) {
       const auto glyph = item.page.pinned        ? 0xE718
                          : item.muted            ? 0xE74F
                          : item.frozen           ? 0xE708
-                         : item.loading          ? 0xE895
+                         : item.navigating       ? 0xE895
                          : item.page.url.empty() ? 0xE80F
                          : !item.web             ? 0xE823
                                                  : 0xE774;
@@ -73,7 +73,7 @@ void Browser::Paint(HDC print) {
       if (item.capturing) {
         c.Icon(0xE714, x + 6, y, 27, h, 15, t.accent);
         imageShown = true;
-      } else if (item.icon && !item.icon->pixels.empty() && !item.loading && !item.page.pinned &&
+      } else if (item.icon && !item.icon->pixels.empty() && !item.navigating && !item.page.pinned &&
                  !item.muted && !item.frozen && item.error.empty()) {
         const auto& icon = *item.icon;
         ComPtr<ID2D1Bitmap> bitmap;
@@ -168,7 +168,7 @@ void Browser::Paint(HDC print) {
       }
       u.Tool(x, y, 0xE72B, A::Back, L"Back · Alt+Left");
       u.Tool(x + 34, y, 0xE72A, A::Forward, L"Forward · Alt+Right");
-      const bool busy = tab && tab->loading;
+      const bool busy = tab && tab->navigating;
       u.Tool(x + 68, y, busy ? 0xE711 : 0xE72C, busy ? A::Stop : A::Reload,
              busy ? L"Stop" : L"Reload · Ctrl+R");
       const int end = width_ - (barY_ ? 0 : 132) - 116, start = x + 110;

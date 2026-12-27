@@ -1,4 +1,5 @@
 """Guard user state across startup, split view and whole-window close."""
+from contextlib import closing
 import os
 import sqlite3
 import subprocess
@@ -15,6 +16,7 @@ import win32gui
 
 from desktop import Browser, click, enter, ready, text, title, until, user, wait_title, workload
 from downloads import click_link, save_dialog
+from shortcuts import shortcut
 
 
 def size(app):
@@ -58,6 +60,47 @@ class SessionTests(unittest.TestCase):
                 app.next_tab()
                 wait_title(app, "Workspace 1")
                 app.close()
+
+    def test_restore_at_tab_limit_keeps_every_workspace_and_only_loads_the_selection(self):
+        with workload(3) as (folder, pages):
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                app.close()
+
+            # A separate URL for all other tabs makes an eager background
+            # load observable, even if it happens to share a renderer.
+            database = folder / "browser.sqlite3"
+            urls = [pages.urls[2] + f"#{i}" for i in range(500)]
+            urls[246], urls[499] = pages.urls[:2]
+            with closing(sqlite3.connect(database)) as db, db:
+                db.execute("DELETE FROM session")
+                db.executemany("INSERT INTO session(slot,url,title,pinned,workspace,active) "
+                               "VALUES(?,?,?,?,?,?)",
+                               ((i, url, f"Research {i}", i < 3, i % 3, i == 246)
+                                for i, url in enumerate(urls)))
+
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                wait_title(app, "Workspace 0")
+                self.assertEqual(pages.wait_frame(app.start)[0], 0)
+                time.sleep(.75)
+                self.assertEqual(set(pages.ready), {0})
+                shortcut(app, "T")
+                shortcut(app, "A", shift=True)
+                until(lambda: win32gui.IsWindowVisible(win32gui.GetDlgItem(app.window, 12)))
+                self.assertEqual(text(app), urls[246])
+                enter(app, 12, "Research 499")
+                wait_title(app, "Workspace 1")
+                self.assertEqual(pages.wait_frame(app.start, previous=0)[0], 1)
+                self.assertEqual(text(app), urls[499])
+                app.close()
+            self.assertEqual(set(pages.ready), {0, 1})
+
+            with closing(sqlite3.connect(database)) as db:
+                actual = db.execute("SELECT slot,url,pinned,workspace,active "
+                                    "FROM session ORDER BY slot").fetchall()
+            self.assertEqual(actual, [(i, url, i < 3, i % 3, i == 499)
+                                      for i, url in enumerate(urls)])
 
     def test_old_bookmarks_remain_searchable(self):
         with workload(1) as (folder, pages):

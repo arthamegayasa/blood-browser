@@ -40,7 +40,9 @@ test "launch favors the first page but drains the queue behind slow sites" {
 test "renderer budget keeps parallelism and bounds same-site duplication" {
     assert renderer_budget(0, 4096) == 4
     assert renderer_budget(4, 8192) == 4
-    assert renderer_budget(16, 32768) == 8
+    assert renderer_budget(16, 32768) == 4
+    assert renderer_budget(32, 32768) == 8
+    assert renderer_budget(48, 8192) == 6
     assert renderer_budget(24, 8192) == 6
     assert renderer_budget(64, 65536) == 12
 }
