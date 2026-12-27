@@ -13,8 +13,10 @@ Use the Chromium Page Lifecycle API to freeze eligible hidden documents after ch
 ## Evidence and tradeoffs
 
 - A restored session is lighter because most of its pages have not made requests yet. Compare fresh launches separately and measure the full first pass through restored tabs.
+- A load-complete notification can arrive well before the visible page gets its first frames. Give that page a head start before preparing a single blank renderer. Refresh only the tab strip for background document changes. Keep initial creation asynchronous so the native controls can respond during launch.
 - Freezing can save CPU while retaining page memory. Reloading pages might save more RAM but could lose form state or interrupt work. Session restore alone cannot recover an unsaved form after a process crash.
+- Only report a lifecycle change after Chromium acknowledges it. A user who selects a tab during a pending freeze must still get an active document. A detected player or Web Audio context can conservatively keep a paused page awake.
 - Closing the window honors the browser's before-unload prompt. When a later page vetoes closure, already closed tabs become deferred tabs. Site scripts that never request a prompt cannot be relied on to protect unfinished edits.
-- The native widget's visibility flag alone did not reliably hide documents. The shell minimizes the inner Alloy widget while retaining its layout bounds. Recheck page visibility, freeze and resume whenever the CEF version changes.
+- The native widget's visibility flag alone did not reliably hide documents. The shell minimizes the inner Alloy widget while retaining its layout bounds. On restore the widget can remember an obsolete width, so synchronize it with its host and test both split panes. Recheck page visibility, resizing, freeze and resume whenever the CEF version changes.
 
 See [browser terminology](../../GLOSSARY.md) and the [benchmark protocol](../../benchmarks/README.md).

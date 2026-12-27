@@ -29,7 +29,8 @@ Each invocation writes JSON in `.scratch/bench-work/` with version information, 
 
 | JSON field | Interpretation |
 |---|---|
-| `first_visible_ms` | From just before process creation to receipt of a local signal after the visible document loads and runs two animation frame callbacks. Includes job assignment and browser initialization. |
+| `first_visible_ms` | From just before process creation to the first matching local signal after the visible document loads and runs two animation frame callbacks. Includes job assignment and browser initialization. |
+| `rejected_frames` | Count of frame signals outside the calibrated viewport or scale. A resize schedules two new frame callbacks. Only a matching signal can stop the clock, including on tab switches. A persistent mismatch fails the run. |
 | `all_initialized_ms` | Time to the last page's load signal, including hidden pages. Omitted when some tabs are still deferred at sampling time. |
 | `loaded_at_sample` | Distinct pages that sent a load signal before memory sampling finished. The summary includes the median and range. |
 | `private_ws_mib` | Sum of resident private memory across the browser job, the primary RAM metric. Shared pages are excluded. |
@@ -45,7 +46,7 @@ Memory counters use [PROCESS_MEMORY_COUNTERS_EX2](https://learn.microsoft.com/en
 
 ## Native controls
 
-`native_controls.py` creates 100 real tabs on a single loopback origin, closes the application normally, and launches it again. It records the first response to a Windows message from the visible main window and the first document's two-frame signal. Then it opens tab search, filters to the last tab, confirms that selecting it loads the right page, and opens a new tab.
+`native_controls.py` creates 100 real tabs on a single loopback origin, closes the application normally, and launches it again. It records the first response to a Windows message from the visible main window and the first document's two-frame signal on both launches. The fields with the `fresh_` prefix describe the initial launch. The rest describe the restart. Then it opens tab search, filters to the last tab, confirms that selecting it loads the right page, and opens a new tab.
 
 The control durations include synchronous Win32 messages and a paint request. They exclude physical input, keyboard latency and the time for a monitor to display the result. These controls belong to Blood. The test does not infer comparable numbers for other interfaces. Use `--tabs 20 --trials 1` for a quick check.
 

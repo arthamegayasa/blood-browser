@@ -15,11 +15,12 @@ class TabVisibility(unittest.TestCase):
                 fixture.wait_frame(app.start)
                 app.find_window()
                 time.sleep(.25)
-                self.assertEqual([i for i, _ in fixture.frames], [0])
+                # Resizes can produce another frame from the same visible tab.
+                self.assertEqual({i for i, _ in fixture.frames}, {0})
                 for expected in [1, 0]:
                     start = time.perf_counter()
                     app.next_tab()
-                    visible, _ = fixture.wait_frame(start)
+                    visible, _ = fixture.wait_frame(start, previous=1 - expected)
                     self.assertEqual(visible, expected)
                 app.close()
 

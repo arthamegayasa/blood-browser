@@ -23,7 +23,7 @@ constexpr UINT kCommand = WM_APP + 1;
 constexpr UINT kClosed = WM_APP + 2;
 constexpr UINT kNewPage = WM_APP + 3;
 constexpr UINT kFinalize = WM_APP + 4;
-constexpr UINT kPulse = 101, kSave = 102, kNotice = 103, kDrain = 104;
+constexpr UINT kPulse = 101, kSave = 102, kNotice = 103, kDrain = 104, kPrepare = 105;
 constexpr int kMaxTabs = 500;
 constexpr int kSpare = -1;
 constexpr std::array kWorkspaces{L"Personal", L"Focus", L"Research"};
@@ -190,7 +190,10 @@ class Browser {
   void Relaunch(const std::vector<Text>& urls);
   void Redraw();
   void RedrawPanel();
+  void RedrawTab(int id);
+  void RedrawProgress();
   void Layout();
+  void LayoutPage(Tab& tab);
   void Notify(const Text& msg);
   void ShowStatus(const Text& message);
   bool Foreground(int id) const { return active_ == id && !shuttingDown_ && !IsIconic(window_); }
@@ -277,7 +280,7 @@ class Browser {
   bool horizontal_ = false, dark_ = true, artwork_ = true;
   bool restoring_ = true, sessionReadable_ = true, fullscreen_ = false, finding_ = false;
   bool shuttingDown_ = false, dirty_ = false, changingEdit_ = false, editing_ = false;
-  bool tabBookmarked_ = false;
+  bool tabBookmarked_ = false, firstPage_ = true;
   int engine_ = 0, sleepMode_ = 1, active_ = 0, split_ = 0, nextId_ = 0;
   int tabOffset_ = 0, panelOffset_ = 0, selected_ = 0, hover_ = -1;
   int left_ = 0, top_ = 0, barY_ = 0, pane_ = 0;

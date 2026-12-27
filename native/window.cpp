@@ -155,6 +155,23 @@ void Browser::Redraw() {
   if (window_ && !shuttingDown_) InvalidateRect(window_, nullptr, FALSE);
 }
 
+void Browser::RedrawProgress() {
+  if (fullscreen_ || shuttingDown_) return;
+  RECT area{Px(left_), Px(top_ - 3), Px(width_), Px(top_ + 1)};
+  InvalidateRect(window_, &area, FALSE);
+}
+
+void Browser::RedrawTab(int id) {
+  if (id == kSpare || shuttingDown_) return;
+  if (Visible(id)) {
+    Redraw();
+    return;
+  }
+  if (fullscreen_) return;
+  const RECT area = barY_ ? RECT{0, 0, Px(width_), Px(barY_)} : RECT{0, 0, Px(left_), Px(height_)};
+  InvalidateRect(window_, &area, FALSE);
+}
+
 void Browser::RedrawPanel() {
   if (!pane_ || shuttingDown_) return;
   RECT area{Px(width_ - pane_), Px(top_), Px(width_), Px(height_)};
@@ -210,6 +227,29 @@ RECT Browser::HomeSearchRect() const {
   return {x, y, x + box, y + 58};
 }
 
+void Browser::LayoutPage(Tab& tab) {
+  auto wnd = tab.Handle();
+  if (!wnd) return;
+  bool show = Visible(tab.id) && tab.error.empty() && !tab.closing;
+  auto boxRect = PageRect(tab.id);
+  // Minimize the inner Alloy widget while preserving its viewport size.
+  // SW_HIDE alone can switch document.visibilityState back to visible.
+  if (show)
+    Place(wnd, boxRect.left, boxRect.top, boxRect.right - boxRect.left, boxRect.bottom - boxRect.top, true);
+  if (auto widget = FindWindowExW(wnd, nullptr, L"Chrome_WidgetWin_1", nullptr)) {
+    if (show && IsIconic(widget)) {
+      // A minimized widget remembers its old width even if the CEF host
+      // changed size in the background. Restore it without stealing focus.
+      ShowWindow(widget, SW_SHOWNOACTIVATE);
+      RECT client{};
+      if (GetClientRect(wnd, &client)) Place(widget, 0, 0, client.right, client.bottom, true);
+    }
+    if (!show && !IsIconic(widget)) ShowWindow(widget, SW_SHOWMINNOACTIVE);
+  }
+  if (!show)
+    Place(wnd, -20000, boxRect.top, boxRect.right - boxRect.left, boxRect.bottom - boxRect.top, true);
+}
+
 void Browser::Layout() {
   if (!address_ || shuttingDown_) return;
   if (status_ && IsWindowVisible(status_)) ShowWindow(status_, SW_HIDE);
@@ -234,22 +274,7 @@ void Browser::Layout() {
   Place(filter_, Px(width_ - pane_ + 28), Px(top_ + 66), Px(pane_ - 56), Px(21),
         panel_ != P::None && panel_ != P::Settings && panel_ != P::Performance);
   Place(find_, Px(left_ + 22), Px(top_ - 32), Px(std::min(300, width_ - left_ - 216)), Px(22), finding_);
-  for (auto& item : tabs_) {
-    auto wnd = item->Handle();
-    if (!wnd) continue;
-    bool show = Visible(item->id) && item->error.empty() && !item->closing;
-    auto boxRect = PageRect(item->id);
-    // Minimize the inner Alloy widget while preserving its viewport size.
-    // SW_HIDE alone can switch document.visibilityState back to visible.
-    if (show)
-      Place(wnd, boxRect.left, boxRect.top, boxRect.right - boxRect.left, boxRect.bottom - boxRect.top, true);
-    if (auto widget = FindWindowExW(wnd, nullptr, L"Chrome_WidgetWin_1", nullptr)) {
-      if (show && IsIconic(widget)) ShowWindow(widget, SW_RESTORE);
-      if (!show && !IsIconic(widget)) ShowWindow(widget, SW_SHOWMINNOACTIVE);
-    }
-    if (!show)
-      Place(wnd, -20000, boxRect.top, boxRect.right - boxRect.left, boxRect.bottom - boxRect.top, true);
-  }
+  for (auto& item : tabs_) LayoutPage(*item);
   visibleTabs_ = barY_ ? std::max(1, (width_ - 245) / 160) : std::max(1, (height_ - 357) / 38);
   visibleRows_ =
       std::max(1, (height_ - top_ - ((panel_ == P::Settings || panel_ == P::Performance) ? 74 : 115)) / 56);
@@ -258,8 +283,9 @@ void Browser::Layout() {
 
 void Browser::PositionTabs() {
   int i = 0, pos = 0;
+  const int space = Workspace();
   for (auto& t : tabs_)
-    if (t->page.workspace == Workspace()) {
+    if (t->page.workspace == space) {
       if (t->id == active_) pos = i;
       ++i;
     }
@@ -515,6 +541,10 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       if (wp == kSave) Save();
       if (wp == kPulse) Tick();
       if (wp == kDrain) DrainStartup();
+      if (wp == kPrepare) {
+        KillTimer(window_, kPrepare);
+        PrepareRenderer();
+      }
       if (wp == kNotice) {
         KillTimer(window_, kNotice);
         notice_.clear();

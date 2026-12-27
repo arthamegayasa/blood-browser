@@ -6,6 +6,21 @@ from compare import decode_signal, summarize, validate_cycle, workload
 
 
 class SampleTests(unittest.TestCase):
+    def test_transient_window_size_cannot_win_a_timing_sample(self):
+        with workload(1) as (_, fixture):
+            fixture.target = (1040, 612, 1.375)
+            path = "/" + fixture.key + "/0/frame?"
+            fixture.signal(path + "1040,668,1.375")
+            fixture.signal(path + "1040,612,1")
+            self.assertEqual(fixture.frames, [])
+            fixture.signal(path + "1040,612,1.375")
+            self.assertEqual(len(fixture.frames), 1)
+            self.assertEqual(fixture.wait_frame(0), fixture.frames[0])
+            self.assertEqual(fixture.sizes[0], fixture.target)
+            self.assertEqual(fixture.rejected_frames, 2)
+            fixture.reset()
+            self.assertEqual(fixture.rejected_frames, 0)
+
     def test_unrelated_requests_are_ignored(self):
         self.assertIsNone(decode_signal("/other/0/frame", "trial", 3))
         self.assertIsNone(decode_signal("/trial/1/page", "trial", 3))

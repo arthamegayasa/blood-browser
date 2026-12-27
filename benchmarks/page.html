@@ -44,6 +44,8 @@
     });
   }
   document.addEventListener("visibilitychange", onVisibility);
+  // A browser toolbar can change the content area during first paint.
+  window.addEventListener("resize", onVisibility);
   window.addEventListener("load", () => {
     initialized = true;
     signal("ready");

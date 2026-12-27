@@ -85,7 +85,7 @@ void Browser::ScheduleStartup() {
     launchTime_ = GetTickCount64();
     // Coalesce renderer starts into short batches instead of creating a
     // replacement renderer in every navigation callback.
-    SetTimer(window_, kDrain, 50, nullptr);
+    SetTimer(window_, kDrain, 25, nullptr);
   }
 }
 
@@ -165,8 +165,8 @@ void Browser::Load(Tab& t) {
     t.loading = true;
     spare_.reset();
     spareKey_.reset();
-    Layout();
     t.web->GetMainFrame()->LoadURL(t.page.url);
+    LayoutPage(t);
     return;
   }
   const auto area = PageRect(t.id);
@@ -266,7 +266,7 @@ void Browser::TitleChanged(int id, const Text& title) {
     t->page.title = title;
     if (id == active_) SetCaption();
     SaveSoon();
-    Redraw();
+    RedrawTab(id);
   }
 }
 
@@ -277,7 +277,7 @@ void Browser::AddressChanged(int id, const Text& url) {
   t->page.url = url;
   if (id == active_ && !editing_) EditAddress();
   SaveSoon();
-  Redraw();
+  RedrawTab(id);
 }
 
 void Browser::Loaded(int id) {
@@ -285,7 +285,11 @@ void Browser::Loaded(int id) {
   if (t && !shuttingDown_ && !t->closing && t->error.empty() && WebUrl(t->page.url)) {
     if (t->committed && !store_.Visit({t->page.url, DisplayName(t->page)})) Notify(L"Could not save history");
     t->committed = false;
-    if (Visible(id)) PrepareRenderer();
+    // Let the active page paint before starting a spare renderer.
+    if (Visible(id)) {
+      if (startup_.empty() && tabs_.size() > 1) SetTimer(window_, kPrepare, firstPage_ ? 225 : 60, nullptr);
+      firstPage_ = false;
+    }
   }
 }
 

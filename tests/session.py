@@ -104,17 +104,25 @@ class SessionTests(unittest.TestCase):
                 ready(app)
                 pages.wait_all()
                 self.assertEqual(pages.wait_frame(app.start)[0], 0)
+                full = pages.sizes[0][0]
                 w, _ = size(app)
                 start = time.perf_counter()
                 click(app, w-192, 28)
-                self.assertEqual(pages.wait_frame(start)[0], 1)
+                self.assertEqual(pages.wait_frame(start, previous=0)[0], 1)
                 time.sleep(.25)
+                # Both Chromium widgets must match the new pane widths. A
+                # clipped child window can otherwise signal visible at full width.
+                for i in (0, 1):
+                    self.assertAlmostEqual(pages.sizes[i][0], full / 2, delta=4)
+                self.assertTrue(title(app).startswith("Workspace 0"))
                 click(app, w-192, 28)
                 time.sleep(.2)
                 active = 0 if title(app).startswith("Workspace 0") else 1
                 start = time.perf_counter()
                 app.next_tab()
-                self.assertEqual(pages.wait_frame(start)[0], 1-active)
+                self.assertEqual(pages.wait_frame(start, previous=active)[0], 1-active)
+                until(lambda: pages.sizes[1-active][0] == full, timeout=2,
+                      message="A former split pane kept its narrow viewport")
                 app.close()
 
     def test_cancel_window_close_preserves_unsaved_page(self):

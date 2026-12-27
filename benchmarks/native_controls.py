@@ -51,8 +51,10 @@ def sample(count):
     with workload(count) as (folder, fixture):
         with Browser("Blood", folder, fixture.urls) as app:
             first_window(app)
+            fresh_controls = (CLOCK() - app.start) * 1000
             fixture.wait_all()
-            fixture.wait_frame(app.start)
+            _, first_visible = fixture.wait_frame(app.start)
+            fresh_visible = (first_visible - app.start) * 1000
             time.sleep(.6)
             app.close()
         fixture.reset()
@@ -67,6 +69,8 @@ def sample(count):
                 raise RuntimeError("The controls test requires a visible vertical tab bar.")
             result = {
                 "tabs": count, "window_responded_ms": round(controls, 2),
+                "fresh_window_responded_ms": round(fresh_controls, 2),
+                "fresh_first_visible_ms": round(fresh_visible, 2),
                 "first_visible_ms": round((stamp - app.start) * 1000, 2),
                 "loaded_before_input": len(fixture.ready),
             }
@@ -80,7 +84,7 @@ def sample(count):
             result["open_and_filter_ms"] = round((CLOCK() - start) * 1000, 2)
             start = CLOCK()
             respond(edit, win32con.WM_KEYDOWN, win32con.VK_RETURN)
-            selected, stamp = fixture.wait_frame(start)
+            selected, stamp = fixture.wait_frame(start, previous=first)
             if selected != count-1:
                 raise RuntimeError("Last restored tab was not selected")
             result["selected_page_ms"] = round(1000 * (stamp - start), 2)

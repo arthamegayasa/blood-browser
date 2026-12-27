@@ -58,6 +58,8 @@ class Fixture(Loopback):
         self.pages = {f"/{self.key}/{i}": PAGE.replace(b"@TAB@", str(i).encode()) for i in range(count)}
         self.frames = []
         self.sizes = {}
+        self.target = None
+        self.rejected_frames = 0
         self.ready = {}
         super().__init__(("127.0.0.1", 0), Handler)
         self.urls = [f"http://127.0.0.1:{self.server_port}{path}" for path in self.pages]
@@ -71,9 +73,16 @@ class Fixture(Loopback):
         tab, event = signal
         with self.lock:
             if event == "frame":
-                width, height, ratio = dimensions.split(",")
-                self.sizes[tab] = (int(width), int(height), float(ratio))
-                self.frames.append((tab, t))
+                w, h, scale = dimensions.split(",")
+                size = (int(w), int(h), float(scale))
+                self.sizes[tab] = size
+                if self.target and (size[2] != self.target[2] or
+                                    any(abs(size[i] - self.target[i]) > 2 for i in (0, 1))):
+                    self.rejected_frames += 1
+                else:
+                    # Store the time of the matching frame, not an earlier
+                    # signal sent before the browser finished resizing.
+                    self.frames.append((tab, t))
             else:
                 self.ready.setdefault(tab, t)
             self.lock.notify_all()
@@ -82,6 +91,7 @@ class Fixture(Loopback):
         with self.lock:
             self.frames.clear()
             self.sizes.clear()
+            self.rejected_frames = 0
             self.ready.clear()
 
     def wait_frame(self, since, previous=None):
@@ -90,7 +100,8 @@ class Fixture(Loopback):
                 return next(((i, t) for i, t in self.frames if t >= since and i != previous), None)
             result = self.lock.wait_for(get, timeout=20 if previous is None else 5)
             if not result:
-                raise TimeoutError(f"No visible frame after tab {previous}. Loaded {len(self.ready)} pages.")
+                raise TimeoutError(f"No matching visible frame after tab {previous}. "
+                                   f"Loaded {len(self.ready)} pages, target {self.target}, sizes {self.sizes}.")
             return result
 
     def wait_all(self):
@@ -204,6 +215,7 @@ def calibrate(browser, viewport):
         with workload(1) as (folder, fixture):
             with Browser(browser, folder, fixture.urls, bounds) as app:
                 first, _ = fixture.wait_frame(app.start)
+                time.sleep(.3)  # Untimed calibration lets native toolbars settle.
                 app.find_window()
                 width, height, ratio = fixture.sizes[first]
                 app.close()
@@ -218,6 +230,7 @@ def calibrate(browser, viewport):
 
 def measure(browser, folder, fixture, restore, settle, seconds, bounds, viewport, ratio):
     fixture.reset()
+    fixture.target = (*viewport, ratio)
     count = len(fixture.urls)
     with Browser(browser, folder, [] if restore else fixture.urls, bounds) as app:
         first, timestamp = fixture.wait_frame(app.start)
@@ -230,7 +243,7 @@ def measure(browser, folder, fixture, restore, settle, seconds, bounds, viewport
         memory = app.memory()
         with fixture.lock:
             loaded = fixture.ready.copy()
-            visible = {tab for tab, _ in fixture.frames}
+            visible = set(fixture.sizes)
         result = {
             "browser": browser, "tabs": count, "restore": restore,
             "first_visible_ms": round(1000 * (timestamp - app.start), 2),
@@ -255,6 +268,7 @@ def measure(browser, folder, fixture, restore, settle, seconds, bounds, viewport
                 switch_median_ms=round(statistics.median(elapsed), 2),
                 switch_p95_ms=sorted(elapsed)[math.ceil(len(elapsed) * 0.95) - 1],
             )
+        result["rejected_frames"] = fixture.rejected_frames
         app.close()
         return result
 

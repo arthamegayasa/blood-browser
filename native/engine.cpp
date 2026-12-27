@@ -120,8 +120,10 @@ class Client final : public CefClient,
       if (id_ == kSpare) {
         if (auto child = FindWindowExW(t->Handle(), nullptr, L"Chrome_WidgetWin_1", nullptr))
           ShowWindow(child, SW_SHOWMINNOACTIVE);
-      } else
-        owner_.Layout();
+      } else {
+        owner_.LayoutPage(*t);
+        owner_.RedrawTab(id_);
+      }
     }
   }
   bool DoClose(Web) override {
@@ -188,7 +190,7 @@ class Client final : public CefClient,
     if (!t) return;
     if (static_cast<int>(t->progress * 50) != static_cast<int>(progress * 50)) {
       t->progress = std::clamp(progress, 0.0, 1.0);
-      if (owner_.Visible(id_) && t->loading) owner_.Redraw();
+      if (owner_.Visible(id_) && t->loading) owner_.RedrawProgress();
     }
   }
   void OnFaviconURLChange(Web web, const std::vector<CefString>& urls) override {
@@ -230,7 +232,7 @@ class Client final : public CefClient,
       t->back = back;
       t->forward = forward;
       if (!loading) owner_.Loaded(id_);
-      owner_.Redraw();
+      owner_.RedrawTab(id_);
     }
   }
   void OnLoadStart(Web, CefRefPtr<CefFrame> frame, TransitionType) override {
