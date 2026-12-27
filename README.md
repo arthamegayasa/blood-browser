@@ -6,11 +6,21 @@ A Windows desktop browser for working with many tabs. Its [Blood](https://github
 
 ![Blood Browser with vertical tabs, web search and six shortcuts](docs/images/new-tab.png)
 
-[Light appearance](docs/images/light.png) · [Benchmark instructions](benchmarks/README.md) · [Design decisions](docs/adr/0001-windows-engine.md) · [Glossary](GLOSSARY.md)
+[Light appearance](docs/images/light.png) · [Performance results](docs/performance.md) · [Benchmark instructions](benchmarks/README.md) · [Design decisions](docs/adr/0001-windows-engine.md) · [Glossary](GLOSSARY.md)
+
+## What to expect
+
+When you reopen a session, Blood loads the selected page first. Other pages wait for you to switch to them. Press Ctrl+E to find a tab across workspaces or Ctrl+K to search tabs, history, bookmarks and commands.
+
+In three Windows trials with 20 saved tabs on 20 simulated local sites, Blood's median time to the first visible page was **492 ms**. Chrome took 532 ms and Edge took 515 ms. Before switching, Blood had loaded one page, Chrome 18 and Edge 13. On the first pass, the median switch took 61 ms in Blood, 15 ms in Chrome and 18 ms in Edge.
+
+Once all 20 pages had loaded in a fresh profile, Blood used **290 MiB** of private RAM on one site and **417 MiB** across 20 sites. Only the one-site result was lower than both other browsers. With **100 pages** from one site loaded, Blood used 954 MiB, Chrome 1,585 MiB and Edge 1,544 MiB. Chrome and Edge both scored higher on Speedometer 3.1. See the [full measurements and limits](docs/performance.md) for the workloads, sample ranges and Speedometer scores.
 
 ## Build and run
 
-Use Windows 11 x64, a 64-bit Python 3.13 installation, Visual Studio C++ Build Tools with x64 compilers, a recent Windows SDK and 7-Zip. The development machine used MSVC 14.29 and Windows SDK 10.0.26100.0. The scripts use `curl.exe` and `tar.exe` supplied with Windows. Reserve about 5 GB for downloads, toolchains, objects and the application.
+The repository contains source and build scripts. If you already have a locally built portable ZIP, extract the whole folder and run `Blood\Blood.exe`. Keep the DLLs, resources and `locales` folder together.
+
+To build from source, use Windows 11 x64, a 64-bit Python 3.13 installation, Visual Studio C++ Build Tools with x64 compilers, a recent Windows SDK and 7-Zip. The development machine used MSVC 14.29 and Windows SDK 10.0.26100.0. The scripts use `curl.exe` and `tar.exe` supplied with Windows. Reserve about 5 GB for downloads, toolchains, objects and the application.
 
 From the repository root in PowerShell, run the following commands.
 
@@ -71,7 +81,7 @@ python -m venv .scratch\test-env
 & .\.scratch\test-env\Scripts\python.exe -B scripts\package.py
 ```
 
-Tests cover Blood logic, native DLL calls, SQLite persistence, real navigation, page visibility, media-aware sleep, link handling, download bytes, session recovery and Windows resources. They use isolated profiles and local fixtures. The portable ZIP and a SHA-256 sidecar appear in `dist`. Extract the whole folder before running `Blood.exe`.
+Tests cover Blood logic, native DLL calls, SQLite persistence, real navigation, page visibility, media-aware sleep, link handling, download bytes, session recovery and Windows resources. They use isolated profiles and local fixtures. The portable ZIP and a SHA-256 sidecar appear in `dist`.
 
 The [tab comparison](benchmarks/README.md) and [Speedometer 3.1 harness](benchmarks/SPEEDOMETER.md) run separately. Use measurements from the same hardware and viewport to compare workloads. These tests cannot establish that one browser is faster on every website or operating system.
 
