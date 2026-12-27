@@ -13,7 +13,7 @@ from toolchain import ROOT, WORK
 
 # Only edit the known unsigned bootstrap. Review resource IDs on CEF upgrades.
 BOOTSTRAP_SHA256 = "27bd482a2feeb8ebf785f496511b6ae0b0ce5461411f8df5c37a504873ec9d7d"
-VERSION = (0, 2, 0, 0)
+VERSION = (0, 3, 0, 0)
 # Same two closed cubic paths as Canvas::Mark in native/art.cpp.
 DROP = [(.54, 0), (.49, .18), (.95, .39), (.92, .64), (.89, 1.08),
         (.24, 1.13), (.1, .78), (-.04, .44), (.36, .22), (.54, 0)]

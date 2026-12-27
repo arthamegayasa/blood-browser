@@ -2,6 +2,8 @@
 
 Accepted 2026-12-27
 
+The window, queue and persistence details below describe the original implementation. [Decision 4](0004-shared-views.md) updates them for 0.3.0.
+
 ## Decision
 
 Record a bounded session in SQLite using a transaction and a write-ahead log. Batch saves for 250 ms from the first change and flush on normal exit. Further edits do not reset the timer, so activity cannot postpone a save indefinitely. Keep the previous commit if a write fails. Preserve a saved session when a later invocation supplies new URLs, subject to the 500-tab ceiling.

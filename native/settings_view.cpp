@@ -122,7 +122,7 @@ void Browser::PaintSettings(Controls& u) {
   }
   if (height_ > v.navTop + v.navStep * 10 + 58) {
     c.Mark(22, height_ - 40, 17);
-    c.TextAt(L"Blood Browser   0.2.0", 47, height_ - 49, side - 60, 36, 12, t.muted, 500);
+    c.TextAt(L"Blood Browser   0.3.0", 47, height_ - 49, side - 60, 36, 12, t.muted, 500);
   }
   bool searching = !v.query.empty();
   c.TextAt(searching ? L"Search results" : SectionName(v.group), x + 12, v.top - 66, w - 24, 44, 26, t.text,

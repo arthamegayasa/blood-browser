@@ -1,6 +1,7 @@
 """Compare the same local workload in isolated Windows browser processes."""
 import argparse
 from contextlib import contextmanager, ExitStack
+import errno
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -8,15 +9,16 @@ import math
 import os
 from pathlib import Path
 import platform
-from socketserver import TCPServer
+import secrets
 import selectors
+from socketserver import TCPServer
 import shutil
 import statistics
 import threading
 import time
 import uuid
 
-from windows import Browser, blood_build, executable, version
+from windows import Browser, before_trial, blood_build, executable, version
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / ".scratch" / "bench-work"
@@ -41,6 +43,19 @@ def validate_cycle(sequence, count):
 
 
 class Loopback(ThreadingHTTPServer):
+    allow_reuse_address = False
+
+    def __init__(self, host):
+        # A customized Windows ephemeral range may include ports blocked by
+        # Fetch (for example 10080). Bind directly, without a check/use race.
+        for attempt in range(32):
+            try:
+                super().__init__((host, 49152 + secrets.randbelow(16384)), Handler)
+                return
+            except OSError as error:
+                if attempt == 31 or error.errno not in (errno.EADDRINUSE, errno.EACCES, 10048, 10013):
+                    raise
+
     # HTTPServer.server_bind does a reverse name lookup. Keep every request
     # local, even on hosts without PTR entries for additional loopback IPs.
     def server_bind(self):
@@ -56,13 +71,26 @@ class Fixture(Loopback):
         self.lock = threading.Condition()
         self.key = uuid.uuid4().hex
         self.pages = {f"/{self.key}/{i}": PAGE.replace(b"@TAB@", str(i).encode()) for i in range(count)}
+        self.documents = {path: i for i, path in enumerate(self.pages)}
+        self._requests = []
         self.frames = []
         self.sizes = {}
         self.target = None
         self.rejected_frames = 0
         self.ready = {}
-        super().__init__(("127.0.0.1", 0), Handler)
+        super().__init__("127.0.0.1")
         self.urls = [f"http://127.0.0.1:{self.server_port}{path}" for path in self.pages]
+
+    @property
+    def requests(self):
+        with self.lock:
+            return tuple(self._requests)
+
+    def record_get(self, path):
+        tab = self.documents.get(path.partition("?")[0])
+        if tab is not None:
+            with self.lock:
+                self._requests.append(tab)
 
     def signal(self, path):
         t = CLOCK()
@@ -89,6 +117,7 @@ class Fixture(Loopback):
 
     def reset(self):
         with self.lock:
+            self._requests.clear()
             self.frames.clear()
             self.sizes.clear()
             self.rejected_frames = 0
@@ -103,6 +132,14 @@ class Fixture(Loopback):
                 raise TimeoutError(f"No matching visible frame after tab {previous}. "
                                    f"Loaded {len(self.ready)} pages, target {self.target}, sizes {self.sizes}.")
             return result
+
+    def checked_viewport(self, tab):
+        with self.lock:
+            width, height, scale = self.sizes[tab]
+            w, h, ratio = self.target
+            if abs(width - w) > 2 or abs(height - h) > 2 or ratio != scale:
+                raise ValueError(f"Viewport changed during run: {width}x{height} @{scale}.")
+            return width, height, scale
 
     def wait_all(self):
         with self.lock:
@@ -122,6 +159,7 @@ class Handler(BaseHTTPRequestHandler):
             pass  # Browser shutdown can reset an idle HTTP keep-alive connection.
 
     def do_GET(self):
+        self.server.record_get(self.path)
         page = self.server.pages.get(self.path)
         if page is None:
             self.server.signal(self.path)
@@ -153,9 +191,10 @@ def workload(count, sites=1):
             fixture = stack.enter_context(Fixture(count))
             listeners = [fixture]
             for i in range(2, sites+1):
-                extra = stack.enter_context(Loopback((f"127.0.0.{i}", 0), Handler))
+                extra = stack.enter_context(Loopback(f"127.0.0.{i}"))
                 extra.pages = fixture.pages
                 extra.signal = fixture.signal
+                extra.record_get = fixture.record_get
                 listeners.append(extra)
             fixture.urls = [
                 f"http://{server.server_address[0]}:{server.server_port}{path}"
@@ -251,26 +290,62 @@ def measure(browser, folder, fixture, restore, settle, seconds, bounds, viewport
             "loaded_at_sample": len(loaded), "first_tab": first, **memory,
         }
         result["window_px"] = app.find_window()
-        width, height, scale = fixture.sizes[first]
+        width, height, scale = fixture.checked_viewport(first)
         result["viewport_css"] = [width, height]
         result["device_pixel_ratio"] = scale
-        if abs(width - viewport[0]) > 2 or abs(height - viewport[1]) > 2 or ratio != scale:
-            raise ValueError(f"Viewport changed during run: {width}x{height} @{scale}.")
         if len(loaded) == count:
             result["all_initialized_ms"] = round(1000 * (max(loaded.values()) - app.start), 2)
         if count > 1:
             if visible != {first}:
                 raise ValueError(f"Expected a single visible tab before switching, got {fixture.frames}")
-            elapsed = cycle(app, fixture, first)
-            fixture.wait_all()
-            result.update(
-                switch_ms=elapsed,
-                switch_median_ms=round(statistics.median(elapsed), 2),
-                switch_p95_ms=sorted(elapsed)[math.ceil(len(elapsed) * 0.95) - 1],
-            )
+            # The first pass may load deferred tabs. Repeat the same cycle only
+            # after every document has initialized, preserving both time series.
+            for key in ("switch", "repeat_switch"):
+                elapsed = cycle(app, fixture, first)
+                fixture.wait_all()
+                result[f"{key}_ms"] = elapsed
+                result[f"{key}_median_ms"] = round(statistics.median(elapsed), 2)
+                result[f"{key}_p95_ms"] = sorted(elapsed)[math.ceil(len(elapsed) * 0.95) - 1]
         result["rejected_frames"] = fixture.rejected_frames
         app.close()
         return result
+
+
+def measure_launch_switch(browser, folder, fixture, bounds, viewport, ratio):
+    """Isolate input during startup from the two settled cycles and session restore."""
+    fixture.reset()
+    fixture.target = (*viewport, ratio)
+    with Browser(browser, folder, fixture.urls, bounds) as app:
+        first, stamp = fixture.wait_frame(app.start)
+        width, height, scale = fixture.checked_viewport(first)
+        minimum = (int(width * scale), int(height * scale))
+        window = app.find_window(minimum_client=minimum)
+        time.sleep(max(0, stamp + .12 - CLOCK()))
+        with fixture.lock:
+            if set(fixture.sizes) != {first}:
+                raise ValueError("Multiple documents visible before the launch switch.")
+            width, height, scale = fixture.checked_viewport(first)
+            loaded = len(fixture.ready)
+        sent = CLOCK()
+        app.next_tab()
+        second, shown = fixture.wait_frame(sent, previous=first)
+        finished = fixture.wait_all()
+        fixture.checked_viewport(second)
+        with fixture.lock:
+            if set(fixture.sizes) != {first, second}:
+                raise ValueError("Unexpected visible document during the launch switch.")
+        app.close()
+        return {
+            "browser": browser, "tabs": len(fixture.urls), "restore": False,
+            "window_px": window, "viewport_css": [width, height], "device_pixel_ratio": scale,
+            "first_tab": first, "second_tab": second, "loaded_at_sample": loaded,
+            "first_visible_ms": round(1000 * (stamp - app.start), 2),
+            "input_after_first_ms": round(1000 * (sent - stamp), 2),
+            "launch_switch_ms": round(1000 * (shown - sent), 2),
+            "second_visible_ms": round(1000 * (shown - app.start), 2),
+            "all_initialized_ms": round(1000 * (finished - app.start), 2),
+            "rejected_frames": fixture.rejected_frames,
+        }
 
 
 def summarize(runs):
@@ -285,7 +360,8 @@ def summarize(runs):
         row["loaded_range"] = [min(loaded), max(loaded)]
         for field in ("first_visible_ms", "all_initialized_ms", "loaded_at_sample", "private_mib",
                       "private_ws_mib", "working_set_mib", "idle_cpu_machine_pct",
-                      "switch_median_ms", "switch_p95_ms"):
+                      "switch_median_ms", "switch_p95_ms", "repeat_switch_median_ms", "repeat_switch_p95_ms",
+                      "launch_switch_ms", "second_visible_ms", "input_after_first_ms"):
             if all(field in sample for sample in samples):
                 row[field] = round(statistics.median(sample[field] for sample in samples), 3)
         rows.append(row)
@@ -304,6 +380,8 @@ def main():
     parser.add_argument("--sites", type=int, default=1,
                         help="Distinct loopback IPs in the multi-tab workload (default: one site).")
     parser.add_argument("--skip-single", action="store_true")
+    parser.add_argument("--launch-switch", action="store_true",
+                        help="Fresh multi-tab launch only. Switch 120 ms after the first visible page.")
     parser.add_argument("--settle", type=float, default=4)
     parser.add_argument("--seconds", type=float, default=5)
     args = parser.parse_args()
@@ -334,15 +412,21 @@ def main():
     for i in range(args.trials):
         offset = i % len(args.browsers)
         for name in args.browsers[offset:] + args.browsers[:offset]:
-            for n in ([args.tabs] if args.skip_single else [1, args.tabs]):
+            for n in ([args.tabs] if args.skip_single or args.launch_switch else [1, args.tabs]):
                 with workload(n, min(n, args.sites)) as (folder, fixture):
-                    for restore in (False, True):
+                    for restore in ([False] if args.launch_switch else [False, True]):
                         size, ratio = calibration[name]
-                        sample = measure(name, folder, fixture, restore, args.settle, args.seconds,
-                                         size, args.viewport, ratio)
+                        load = before_trial()
+                        if args.launch_switch:
+                            sample = measure_launch_switch(name, folder, fixture, size, args.viewport, ratio)
+                        else:
+                            sample = measure(name, folder, fixture, restore, args.settle, args.seconds,
+                                             size, args.viewport, ratio)
+                        sample.update(load)
                         sample["trial"] = i + 1
                         runs.append(sample)
-                        print({k: v for k, v in sample.items() if k != "switch_ms"}, flush=True)
+                        print({k: v for k, v in sample.items() if k not in ("switch_ms", "repeat_switch_ms")},
+                              flush=True)
                         data["medians"] = summarize(runs)
                         data["complete"] = False
                         output.write_text(json.dumps(data, indent=2), encoding="utf-8")

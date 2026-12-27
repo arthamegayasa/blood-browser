@@ -1,5 +1,5 @@
 """Observe real Page Lifecycle events from documents on loopback."""
-import time
+import threading
 import unittest
 
 import win32gui
@@ -40,6 +40,28 @@ def lifecycle_page(label, *, media=""):
         </script>""".encode()
 
 
+def observe_freeze(pages, index):
+    """Signal on the real freeze event, even when the page belongs to another origin."""
+    frozen = threading.Event()
+    original = pages.signal
+    target = f"/{pages.key}/{index}/frozen"
+
+    def signal(path):
+        if path == target:
+            frozen.set()
+        else:
+            original(path)
+
+    pages.signal = signal
+    path = f"/{pages.key}/{index}"
+    host, port = pages.server_address
+    pages.pages[path] += f"""<script>
+        document.addEventListener("freeze", () => fetch("http://{host}:{port}{target}",
+            {{mode: "no-cors", keepalive: true}}), {{once: true}});
+    </script>""".encode()
+    return frozen
+
+
 class Lifecycle(unittest.TestCase):
     def test_sleep_and_resume_distinguish_active_idle_and_muted_video(self):
         with workload(5) as (folder, pages):
@@ -48,6 +70,7 @@ class Lifecycle(unittest.TestCase):
             pages.pages[f"/{pages.key}/2"] = lifecycle_page("Foreground")
             pages.pages[f"/{pages.key}/3"] = lifecycle_page("Shadow", media="shadow")
             pages.pages[f"/{pages.key}/4"] = lifecycle_page("Detached", media="detached")
+            frozen = observe_freeze(pages, 1)
             with Browser("Blood", folder, pages.urls) as app:
                 ready(app)
                 pages.wait_all()
@@ -59,9 +82,9 @@ class Lifecycle(unittest.TestCase):
                 scale = user.GetDpiForWindow(int(app.window)) / 96
                 _, _, w, h = win32gui.GetClientRect(app.window)
                 click(app, 162, h / scale - 27)
-                time.sleep(.2)
+                win32gui.UpdateWindow(app.window)
                 click(app, w / scale - 155, 195)
-                time.sleep(.7)  # Two asynchronous DevTools calls per candidate.
+                self.assertTrue(frozen.wait(8), "Inactive page did not freeze")
                 wait_title(app, "Foreground 0/0")
                 app.next_tab()
                 wait_title(app, "Shadow 0/0")

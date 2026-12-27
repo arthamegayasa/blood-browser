@@ -237,7 +237,11 @@ void Browser::SetPanel(P mode) {
     SettingsRows();
   }
   if (mode == P::Bookmarks || mode == P::Commands) favorites_ = store_.Bookmarks();
-  if (mode == P::History || mode == P::Commands) history_ = store_.History(5000);
+  if (mode == P::History || (mode == P::Commands && prefs_.Get(Pref::SuggestHistory))) {
+    history_ = store_.SearchHistory();
+    if (!store_.Error().empty()) Notify(L"Recent history may be incomplete");
+  } else
+    history_.clear();
   BuildRows();
   Layout();
   if (leavingSettings) PositionTabs();
@@ -250,12 +254,23 @@ void Browser::SetPanel(P mode) {
 void Browser::BuildRows() {
   rows_.clear();
   if (panel_ == P::None || panel_ == P::Settings) return;
-  const Text q = ReadEdit(filter_);
-  using Match = std::pair<int, Row>;
-  std::vector<Match> items;
-  auto add = [&](Text label, Text sub, A action, int value = 0, Text url = {}) {
-    const int score = Rank(q, {sub, label});
-    if (score) items.push_back({score, {std::move(label), std::move(sub), action, value, std::move(url)}});
+  const auto query = CefString(ReadEdit(filter_)).ToString();
+  // Blood returns four ordered ranks for nonempty searches. Appending in
+  // source order preserves ties (including recency), without a full sort.
+  RankedRows ranked;
+  auto add = [&](const Text& label, const Text& sub, A action, int value = 0) {
+    if (query.empty()) {
+      rows_.push_back({label, sub, action, value});
+      return;
+    }
+    if (auto bucket = MatchBucket(ranked, query, CefString(label).ToString(), CefString(sub).ToString()))
+      bucket->push_back({label, sub, action, value});
+  };
+  auto offerLoad = [&] {
+    const auto waiting = WaitingTabs();
+    if (!waiting.empty())
+      add(L"Load waiting tabs",
+          L"Open " + std::to_wstring(waiting.size()) + L" in " + WorkspaceName(Workspace()), A::LoadWaiting);
   };
   if (panel_ == P::Commands) {
     add(L"New tab", L"Ctrl+T", A::NewTab);
@@ -282,11 +297,12 @@ void Browser::BuildRows() {
     add(L"Settings", L"Ctrl+,", A::Settings);
     add(L"Switch tab layout", L"Vertical or horizontal", A::SwitchLayout);
     add(L"Print page", L"Ctrl+P", A::Print);
+    offerLoad();
   }
   const bool combined = panel_ == P::Commands;
   if (panel_ == P::Tabs || (combined && prefs_.Get(Pref::SuggestTabs)) || panel_ == P::Performance) {
     int awake = 0, sleeping = 0, deferred = 0;
-    const auto start = items.size();
+    const auto start = rows_.size();
     for (const auto& t : tabs_) {
       Text sub;
       if (t->closing)
@@ -317,18 +333,25 @@ void Browser::BuildRows() {
       add(DisplayName(t->page), sub, A::Activate, t->id);
     }
     if (panel_ == P::Performance) {
-      const auto summary = items.size();
+      const auto summary = rows_.size();
       add(std::to_wstring(awake) + L" awake    " + std::to_wstring(sleeping) + L" sleeping",
           std::to_wstring(deferred) + L" tabs waiting to load", A::None);
       add(L"Sleep inactive tabs", L"Skip pins, media, captures and downloads", A::Sleep);
       add(L"Wake sleeping tabs", L"Keep deferred tabs unloaded", A::WakeAll);
-      std::rotate(items.begin() + start, items.begin() + summary, items.end());
+      offerLoad();
+      std::rotate(rows_.begin() + start, rows_.begin() + summary, rows_.end());
     }
   }
   if (panel_ == P::Bookmarks || (combined && prefs_.Get(Pref::SuggestBookmarks)))
-    for (auto& l : favorites_) add(l.title, l.url, A::SelectRow, 0, l.url);
-  if (panel_ == P::History || (combined && prefs_.Get(Pref::SuggestHistory)))
-    for (auto& l : history_) add(l.title, l.url, A::SelectRow, 0, l.url);
+    for (const auto& l : favorites_) add(l.title, l.url, A::SelectRow);
+  if (panel_ == P::History || (combined && prefs_.Get(Pref::SuggestHistory))) {
+    rows_.reserve(rows_.size() + history_.size());
+    for (size_t i = 0; i < history_.size(); ++i) {
+      const auto& link = history_[i];
+      auto bucket = query.empty() ? &rows_ : MatchBucket(ranked, query, link.title, link.url);
+      if (bucket) bucket->push_back({{}, {}, A::SelectRow, 0, static_cast<int>(i)});
+    }
+  }
   if (panel_ == P::Downloads) {
     for (size_t i = 0; i < downloads_.size(); ++i) {
       auto& d = downloads_[i];
@@ -343,20 +366,32 @@ void Browser::BuildRows() {
           static_cast<int>(i));
     }
   }
-  std::stable_sort(items.begin(), items.end(), [](auto& a, auto& b) { return a.first < b.first; });
-  for (auto& item : items) rows_.push_back(std::move(item.second));
+  for (auto& bucket : ranked)
+    for (auto& row : bucket) rows_.push_back(std::move(row));
   selected_ = std::clamp(selected_, 0, std::max(0, static_cast<int>(rows_.size()) - 1));
   panelOffset_ = std::clamp(panelOffset_, 0, std::max(0, static_cast<int>(rows_.size()) - visibleRows_));
 }
 
+const Row& Browser::PanelRow(int index) {
+  auto& row = rows_[index];
+  // The snapshot remains immutable until BuildRows replaces these indices.
+  // Enter may select a result before it has been painted.
+  if (row.historyIndex >= 0) {
+    const auto& link = history_[row.historyIndex];
+    row.label = CefString(link.title).ToWString();
+    row.sub = CefString(link.url).ToWString();
+    row.historyIndex = -1;
+  }
+  return row;
+}
+
 void Browser::OpenRow(int index) {
   if (index < 0 || index >= static_cast<int>(rows_.size())) return;
-  const Row row = rows_[index];
+  const Row row = PanelRow(index);
   if (row.action == A::None) return;
-  if (!row.url.empty()) {
-    if (WebUrl(row.url)) {
-      Add({row.url, row.label, false, Workspace()}, true);
-    }
+  if (row.action == A::SelectRow) {
+    const auto& url = row.DestinationUrl();
+    if (WebUrl(url)) Add({url, row.label, false, Workspace()}, true);
     return;
   }
   if (panel_ == P::Commands) SetPanel(P::None);
@@ -502,6 +537,15 @@ void Browser::SelectAction(A action, int param) {
       for (auto& x : tabs_) Freeze(*x);
       Notify(L"Checking inactive tabs for media…");
       break;
+    case A::LoadWaiting: {
+      const auto waiting = WaitingTabs();
+      if (waiting.empty()) break;
+      startup_.insert(startup_.end(), waiting.begin(), waiting.end());
+      ScheduleStartup();
+      BuildRows();
+      Redraw();
+      break;
+    }
     case A::WakeAll:
       for (auto& x : tabs_) Resume(*x);
       BuildRows();
@@ -585,7 +629,7 @@ void Browser::SelectAction(A action, int param) {
     case A::DeleteRow:
       if (param >= 0 && param < static_cast<int>(rows_.size())) {
         const auto& row = rows_[param];
-        if (panel_ == P::Bookmarks && store_.SetBookmark({row.url, row.label}, false)) {
+        if (panel_ == P::Bookmarks && store_.SetBookmark({row.DestinationUrl(), row.label}, false)) {
           favorites_ = store_.Bookmarks();
           tabBookmarked_ = store_.IsBookmarked(t->page.url);
           BuildRows();

@@ -30,6 +30,54 @@ void profile_must_be_local(const fs::path& path) {
   CHECK(LocalProfile(path.root_path()).empty());
 }
 
+void checkpoint_updates_only_changed_slots(const fs::path& path) {
+  Storage store;
+  CHECK(store.Open(path));
+  Session session{{{L"https://example.net/a", L"Reading", false, 1, L"Notes"},
+                   {L"https://example.net/b", L"Pinned", true, 0},
+                   {L"https://example.net/c", L"Third", false, 1, L"Sources"}},
+                  0};
+  CHECK(store.SaveSession(session));
+  sqlite3* db = nullptr;
+  CHECK(sqlite3_open16((path / "browser.sqlite3").c_str(), &db) == SQLITE_OK);
+  // Observe the work from another connection, including writes that restore
+  // identical values. Only the two active flags should change on selection.
+  CHECK(sqlite3_exec(
+            db,
+            "CREATE TABLE edits(kind TEXT);"
+            "CREATE TRIGGER added AFTER INSERT ON session BEGIN INSERT INTO edits VALUES('add'); END;"
+            "CREATE TRIGGER changed AFTER UPDATE ON session BEGIN INSERT INTO edits VALUES('edit'); END;"
+            "CREATE TRIGGER lost AFTER DELETE ON session BEGIN INSERT INTO edits VALUES('drop'); END;",
+            nullptr, nullptr, nullptr) == SQLITE_OK);
+  CHECK(store.SaveSession(session));
+  session.active = 1;
+  CHECK(store.SaveSession(session));
+  sqlite3_stmt* read = nullptr;
+  CHECK(sqlite3_prepare_v2(db, "SELECT count(*),sum(kind='edit') FROM edits", -1, &read, nullptr) ==
+        SQLITE_OK);
+  CHECK(sqlite3_step(read) == SQLITE_ROW);
+  CHECK(sqlite3_column_int(read, 0) == 2 && sqlite3_column_int(read, 1) == 2);
+  sqlite3_finalize(read);
+  CHECK(sqlite3_exec(db, "DROP TRIGGER added;DROP TRIGGER changed;DROP TRIGGER lost;DROP TABLE edits;",
+                     nullptr, nullptr, nullptr) == SQLITE_OK);
+  CHECK(sqlite3_close(db) == SQLITE_OK);
+
+  // Shrinking, editing groups and then reusing slots cannot revive stale data.
+  session.tabs.resize(2);
+  session.tabs[0].group.clear();
+  session.tabs[1] = {L"https://example.net/new", L"Changed", false, 2, L"Research"};
+  CHECK(store.SaveSession(session));
+  session.tabs[1].group = L"Research 🧠";
+  session.tabs.push_back({L"", L"New tab"});
+  CHECK(store.SaveSession(session));
+  auto saved = store.LoadSession();
+  CHECK(saved.active == 1 && saved.tabs.size() == 3);
+  CHECK(saved.tabs[0].group.empty() && saved.tabs[2].group.empty());
+  const auto& updated = saved.tabs[1];
+  CHECK(updated.group == L"Research 🧠" && updated.title == L"Changed" && !updated.pinned);
+  CHECK(updated.url == L"https://example.net/new" && updated.workspace == 2);
+}
+
 void session_round_trip(const fs::path& path) {
   {
     Storage store;
@@ -143,6 +191,81 @@ void bookmarks_are_unique(const fs::path& path) {
   CHECK(store.SetBookmark({L"https://example.net", L""}, false));
 }
 
+void background_history_is_ordered_and_atomic(const fs::path& path) {
+  Storage observer;
+  CHECK(observer.Open(path));
+  {
+    Storage store;
+    CHECK(!store.Visit({L"https://example.org", L"Closed"}, true));
+    CHECK(store.Open(path));
+    CHECK(!store.Visit({L"", L"New tab"}, true));
+    CHECK(store.Visit({L"https://example.org", L"First"}, true));
+    CHECK(store.Visit({L"https://example.net", L"Second"}, true));
+    CHECK(observer.History().empty());
+    CHECK(store.Visit({L"https://example.org", L"Latest"}));
+    const auto written = observer.History();
+    CHECK(written.size() == 2 && written[0].title == L"Latest" && written[1].title == L"Second");
+    CHECK(store.Visit({L"https://example.com", L"Lookup"}, true));
+    CHECK(store.History(1).at(0).title == L"Lookup");
+    CHECK(store.Visit({L"https://example.net/検索", L"Catatan 🧠"}, true));
+    const auto snapshot = store.SearchHistory();
+    CHECK(snapshot.size() == 4);
+    CHECK(snapshot.at(0).title == "Catatan 🧠");
+    CHECK(snapshot.at(0).url == "https://example.net/検索");
+    CHECK(snapshot.at(1).title == "Lookup");
+    CHECK(observer.History().size() == 4);
+    CHECK(store.Visit({L"https://example.org", L"Forget"}, true));
+    CHECK(store.ClearHistory());
+    CHECK(store.FlushVisits());
+    CHECK(observer.History().empty());
+    CHECK(store.SearchHistory().empty());
+
+    // A normal session checkpoint also publishes queued visits to other readers.
+    CHECK(store.Visit({L"https://example.org", L"Checkpoint"}, true));
+    CHECK(store.SaveSession({{{L"https://example.org", L"Saved page"}}, 0}));
+    const auto saved = observer.History();
+    CHECK(saved.size() == 1 && saved[0].title == L"Checkpoint");
+    CHECK(store.ClearHistory());
+
+    sqlite3* db = nullptr;
+    CHECK(sqlite3_open16((path / "browser.sqlite3").c_str(), &db) == SQLITE_OK);
+    // A competing writer can prevent a flush while WAL still allows reads.
+    CHECK(store.Visit({L"https://example.org/saved", L"Saved before lock"}));
+    CHECK(store.Visit({L"https://example.org/later", L"Pending"}, true));
+    CHECK(sqlite3_exec(db, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK);
+    const auto whileLocked = store.SearchHistory();
+    CHECK(whileLocked.size() == 1 && whileLocked[0].title == "Saved before lock");
+    CHECK(!store.Error().empty());
+    const auto suggestions = store.History();
+    CHECK(suggestions.size() == 1 && suggestions[0].title == L"Saved before lock");
+    CHECK(!store.Error().empty());
+    CHECK(sqlite3_exec(db, "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK);
+    CHECK(store.FlushVisits());
+    CHECK(observer.History().at(0).title == L"Pending");
+    CHECK(store.ClearHistory());
+    CHECK(sqlite3_exec(db,
+                       "CREATE TRIGGER fail_visit BEFORE INSERT ON history WHEN NEW.title='Fail'"
+                       " BEGIN SELECT RAISE(ABORT,'retry'); END",
+                       nullptr, nullptr, nullptr) == SQLITE_OK);
+    CHECK(store.Visit({L"https://example.org", L"Retry"}, true));
+    CHECK(store.Visit({L"https://example.net", L"Fail"}, true));
+    // A failed history batch cannot prevent saving or restoring the session.
+    CHECK(store.SaveSession({{{L"https://example.net", L"Independent"}}, 0}));
+    CHECK(observer.LoadSession().tabs.at(0).title == L"Independent");
+    CHECK(!store.FlushVisits());
+    CHECK(!store.Error().empty());
+    CHECK(!store.Open(path / L"other"));
+    CHECK(observer.History().empty());
+    CHECK(sqlite3_exec(db, "DROP TRIGGER fail_visit", nullptr, nullptr, nullptr) == SQLITE_OK);
+    CHECK(sqlite3_close(db) == SQLITE_OK);
+    CHECK(store.FlushVisits());
+    CHECK(observer.History().size() == 2);
+    CHECK(store.Visit({L"https://example.com", L"Shutdown"}, true));
+  }
+  CHECK(observer.History(1).at(0).title == L"Shutdown");
+  CHECK(observer.ClearHistory());
+}
+
 void visits_are_bounded(const fs::path& path) {
   Storage store;
   CHECK(store.Open(path));
@@ -165,6 +288,7 @@ void visits_are_bounded(const fs::path& path) {
   CHECK(limited.size() == 5000);
   CHECK(limited.back().url == L"https://example.org/1");
   CHECK(store.History().size() == 500);
+  CHECK(store.SearchHistory().size() == 5000);
   CHECK(store.ClearHistory());
   CHECK(store.Open(path));
   CHECK(store.History().empty());
@@ -289,12 +413,14 @@ int wmain(int argc, wchar_t** argv) {
     profile_must_be_local(path);
     session_round_trip(path);
     legacy_session_upgrade(path / L"Legacy");
+    checkpoint_updates_only_changed_slots(path);
     failed_update_preserves_session(path);
     bookmarks_are_unique(path);
     settings_are_profile_specific(path);
     update_related_settings(path);
     unreadable_profile_is_not_replaced(path / L"Damaged");
     unclean_exit_recovers_last_commit(fs::absolute(argv[0]), path / L"Unclean exit");
+    background_history_is_ordered_and_atomic(path);
     visits_are_bounded(path);
     fs::remove(path / "browser.sqlite3");
     CHECK(fs::remove(path));

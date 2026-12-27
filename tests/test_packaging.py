@@ -57,7 +57,7 @@ class Packaging(unittest.TestCase):
         brand(source, target)
         self.assertEqual(resource(target, 14, 101), resource(target, 14, 32512))
         self.assertNotEqual(resource(target, 3, 1), resource(source, 3, 1))
-        for text in ("Blood Browser", "Blood.exe", "0.2.0.0"):
+        for text in ("Blood Browser", "Blood.exe", "0.3.0.0"):
             self.assertIn(text.encode("utf-16le"), resource(target, 16, 1))
         for kind, name in [(5, 200), (6, 7), (6, 14), (6, 15), (10, "CEF_REVOCATION_LIST"), (24, 1)]:
             self.assertEqual(resource(target, kind, name), resource(source, kind, name))

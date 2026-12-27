@@ -11,7 +11,7 @@ import win32gui
 import win32process
 
 from compare import Browser, CLOCK, ROOT, WORK, workload
-from windows import blood_build, executable, version
+from windows import before_trial, blood_build, executable, version
 
 USER = ctypes.WinDLL("user32", use_last_error=True)
 
@@ -108,7 +108,7 @@ def main():
     app = executable("Blood")
     report = {"version": version(app), "settings": vars(args), "runs": [], **blood_build()}
     for _ in range(args.trials):
-        run = sample(args.tabs)
+        run = {**before_trial(), **sample(args.tabs)}
         print(run, flush=True)
         report["runs"].append(run)
     report["medians"] = {field: round(median(row[field] for row in report["runs"]), 2)

@@ -118,6 +118,13 @@ def tests():
     run(LLVM / "lld-link.exe", "storage.obj", "storage_tests.obj", "winsqlite3.lib",
         "kernel32.lib", "/out:storage_tests.exe", "/subsystem:console", cwd=folder)
     run(folder / "storage_tests.exe", folder, cwd=folder)
+    run(LLVM / "clang-cl.exe", *FLAGS, "/W4", "/WX", "-Wno-unused-parameter",
+        "-Wno-missing-field-initializers", ROOT / "native/canvas.cpp", ROOT / "tests/canvas_tests.cpp",
+        cwd=folder)
+    run(LLVM / "lld-link.exe", "canvas.obj", "canvas_tests.obj", "ole32.lib", "d2d1.lib", "dwrite.lib", "windowscodecs.lib",
+        "uuid.lib", "gdi32.lib", "user32.lib", "kernel32.lib", "/out:canvas_tests.exe",
+        "/subsystem:console", cwd=folder)
+    run(folder / "canvas_tests.exe", cwd=folder)
     run(LLVM / "clang-cl.exe", *FLAGS, "/W4", "/WX", ROOT / "tests/preference_tests.cpp", cwd=folder)
     run(LLVM / "lld-link.exe", "preference_tests.obj", OUT / "storage.obj", OUT / "preferences.obj",
         OUT / "catalog.obj", OUT / "navigation.obj", OUT / "pulse.lib", OUT / "cef_wrapper.lib",

@@ -56,6 +56,7 @@ Blood saves changes in the current profile. A failed save leaves the previous va
 - **Keep sites awake** accepts comma-separated host names such as `music.example.org, calls.example.org`. Exceptions include subdomains and apply to manual sleep. Omit protocols, paths and ports.
 - **Prepare a blank renderer** lets Blood prepare a single empty web view for pending restored tabs under low memory pressure. This does not fetch waiting pages. The one-minute policy suppresses preparation.
 - **Mark sleeping tabs** controls the dimmed label and sleep icon. **Tab activity** opens the performance panel to inspect, sleep or wake eligible pages. Waking sleeping documents leaves deferred pages unloaded.
+- **Load waiting tabs** appears in Tab activity and the command menu when this workspace has saved pages still waiting to load. Use **Ctrl+Shift+P** with the default shortcuts and type `Load waiting tabs`. This starts real network requests in the background. It leaves the current selection in place, excludes other workspaces and does not wake sleeping pages. To keep a page offline, leave it deferred until you are ready to visit it.
 
 ## Downloads
 

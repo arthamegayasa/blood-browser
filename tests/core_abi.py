@@ -8,6 +8,8 @@ pulse.bb_resolve.argtypes = [c_char_p, c_size_t, c_uint32, c_char_p, c_size_t]
 pulse.bb_resolve.restype = c_uint64
 pulse.bb_initial_state.argtypes = [c_uint32, c_uint32, c_bool]
 pulse.bb_initial_state.restype = c_uint32
+pulse.bb_background_budget.argtypes = [c_uint64, c_bool, c_uint32, c_uint32, c_uint32]
+pulse.bb_background_budget.restype = c_uint32
 pulse.bb_media_prompt.argtypes = [c_uint32, c_uint32]
 pulse.bb_media_prompt.restype = c_bool
 pulse.bb_keep_awake.argtypes = [c_char_p, c_size_t, c_char_p, c_size_t]
@@ -15,6 +17,14 @@ pulse.bb_keep_awake.restype = c_bool
 
 
 class NativeCore(unittest.TestCase):
+    def test_navigation_budget_tracks_device_capacity(self):
+        budget = pulse.bb_background_budget
+        self.assertEqual(budget(0, False, 0, 40, 16), 0)
+        self.assertLess(budget(80, False, 0, 40, 16), budget(800, False, 0, 40, 16))
+        self.assertEqual(budget(800, True, 23, 40, 16), 1)
+        self.assertEqual(budget(800, True, 24, 40, 128), 0)
+        self.assertEqual(budget(800, True, 1, 85, 16), 0)
+
     def test_sleep_exceptions_cross_the_abi_as_bounded_byte_slices(self):
         sites = b"clinic.test,archive.test"
         for host, exceptions, expected in (

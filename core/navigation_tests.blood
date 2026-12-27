@@ -27,12 +27,27 @@ test "search shortcuts escape the query without letting it set extra parameters"
 }
 
 test "local search orders exact matches before prefixes and substrings" {
-    assert match_rank("news", "News", "example.org") == 1
-    assert match_rank("news", "News today", "test.com") == 2
-    assert match_rank("news", "The news today", "test.com") == 3
-    assert match_rank("news", "Today", "example.org/news") == 4
-    assert match_rank("paper", "Books", "test.com") == 0
-    assert match_rank("", "Books", "test.com") == 5
+    let news = std.bytes.of_str("NeWs")
+    let other = std.bytes.of_str("test.com")
+    assert rank(news, std.bytes.of_str("News"), other) == 1
+    assert rank(news, std.bytes.of_str("News today"), other) == 2
+    assert rank(news, std.bytes.of_str("The news today"), other) == 3
+    assert rank(news, std.bytes.of_str("Today"), std.bytes.of_str("example.org/news")) == 4
+    assert rank(news, std.bytes.of_str("Books"), other) == 0
+    assert rank(std.bytes.of_str(""), news, other) == 5
+}
+
+test "local search handles overlapping matches, Unicode and invalid UTF-8" {
+    let term = std.bytes.of_str("AaB")
+    assert rank(term, std.bytes.of_str("aaab"), term) == 3
+    assert rank(std.bytes.of_str("xX"), std.bytes.of_str("x.x.x.x.x.x.x.x.x.x.xX"), term) == 3
+    assert rank(term, std.bytes.of_str("aaaaaaaaa"), std.bytes.of_str("https://AAB")) == 4
+    assert rank(std.bytes.of_str("@"), std.bytes.of_str("`"), term) == 0
+    assert rank(std.bytes.of_str("ÉCOLE"), std.bytes.of_str("école"), term) == 1
+    assert rank(term, std.bytes.of_str("旅行"), term) == 4
+    assert rank([255u8], ['A'], ['A']) == 5
+    assert rank(['a'], ['A', 255u8], ['A']) == 4
+    assert rank(['a'], ['B'], ['A', 255u8]) == 0
 }
 
 test "queries and fragments are separate from URL credentials" {

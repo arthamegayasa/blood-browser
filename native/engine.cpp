@@ -20,7 +20,8 @@ class Filter final : public CefResourceRequestHandler {
 
 class ReceivedIcon final : public CefDownloadImageCallback {
  public:
-  ReceivedIcon(std::weak_ptr<SiteIcon> icon, HWND window) : icon_(std::move(icon)), window_(window) {}
+  ReceivedIcon(std::weak_ptr<SiteIcon> icon, HWND window, int tab)
+      : icon_(std::move(icon)), window_(window), tab_(tab) {}
   void OnDownloadImageFinished(const CefString&, int response, CefRefPtr<CefImage> image) override {
     auto icon = icon_.lock();
     if (!icon || !image || response < 200 || response >= 300) return;
@@ -34,12 +35,13 @@ class ReceivedIcon final : public CefDownloadImageCallback {
     icon->pixels = std::move(pixels);
     icon->width = w;
     icon->height = h;
-    InvalidateRect(window_, nullptr, FALSE);
+    PostMessageW(window_, kIconReady, tab_, 0);
   }
 
  private:
   std::weak_ptr<SiteIcon> icon_;
   HWND window_;
+  int tab_;
   IMPLEMENT_REFCOUNTING(ReceivedIcon);
 };
 
@@ -120,17 +122,11 @@ class Client final : public CefClient,
         web->GetHost()->CloseBrowser(true);
         return;
       }
-      if (id_ == kSpare) {
-        if (auto child = FindWindowExW(t->Handle(), nullptr, L"Chrome_WidgetWin_1", nullptr))
-          ShowWindow(child, SW_SHOWMINNOACTIVE);
-      } else {
-        owner_.LayoutPage(*t);
-        owner_.RedrawTab(id_);
-      }
+      owner_.RedrawTab(id_);
     }
   }
   bool DoClose(Web) override {
-    // A tab closes its own child HWND, never the top-level window.
+    // Release only this view. Its host can also contain other live tabs.
     PostMessageW(owner_.window(), kFinalize, id_, 0);
     return true;
   }
@@ -183,6 +179,7 @@ class Client final : public CefClient,
   }
   void OnRenderProcessTerminated(Web, TerminationStatus, int, const CefString&) override {
     if (auto t = owner_.Get(id_)) {
+      owner_.ReleaseStartupSlot(*t);
       t->error = L"This tab stopped unexpectedly";
       t->loading = t->navigating = t->frozen = t->wantFrozen = false;
       t->transition = 0;
@@ -213,7 +210,7 @@ class Client final : public CefClient,
       t->icon = std::make_shared<SiteIcon>();
       t->icon->url = url.ToWString();
       // Only use the page's same-origin icon, without credentials.
-      web->GetHost()->DownloadImage(url, true, 32, false, new ReceivedIcon(t->icon, owner_.window()));
+      web->GetHost()->DownloadImage(url, true, 32, false, new ReceivedIcon(t->icon, owner_.window(), id_));
       break;
     }
   }
@@ -240,6 +237,7 @@ class Client final : public CefClient,
       }
       const bool controlsChanged = t->back != back || t->forward != forward;
       t->loading = loading;
+      if (!loading) owner_.ReleaseStartupSlot(*t);
       t->back = back;
       t->forward = forward;
       // An iframe starting or finishing a request must not replace Reload
@@ -255,6 +253,7 @@ class Client final : public CefClient,
   void OnLoadStart(Web, CefRefPtr<CefFrame> frame, TransitionType) override {
     if (frame->IsMain()) {
       if (auto t = owner_.Get(id_)) {
+        owner_.ReleaseStartupSlot(*t);
         t->navigating = t->committed = true;
         t->attachment = false;
         if (!t->error.empty()) {

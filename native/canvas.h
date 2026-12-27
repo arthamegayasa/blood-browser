@@ -3,6 +3,7 @@
 
 #include <d2d1.h>
 #include <dwrite.h>
+#include <wincodec.h>
 #include <wrl/client.h>
 
 #include <cmath>
@@ -14,7 +15,9 @@ using Color = unsigned;
 struct Canvas {
   ComPtr<ID2D1Factory> factory;
   ComPtr<IDWriteFactory> writing;
-  ComPtr<ID2D1DCRenderTarget> target;
+  ComPtr<ID2D1RenderTarget> target;
+  ComPtr<IWICBitmap> buffer;
+  ComPtr<ID2D1DCRenderTarget> direct;
   ComPtr<ID2D1BitmapBrush> wallpaper;
   int wallpaperKey = -1;
   void Waves(int x, int y, int w, int h, bool dark);
@@ -30,28 +33,9 @@ struct Canvas {
     DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
                         reinterpret_cast<IUnknown**>(writing.GetAddressOf()));
   }
-  bool Begin(int dpi, HDC dc, const RECT& rc) {
-    if (!factory || !writing || IsRectEmpty(&rc)) return false;
-    if (!target) {
-      // Keep native UI setup independent of Chromium GPU initialization.
-      auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE);
-      props.pixelFormat = D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE);
-      if (FAILED(factory->CreateDCRenderTarget(&props, &target))) return false;
-      target->SetDpi(float(dpi), float(dpi));
-      target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_CLEARTYPE);
-      if (FAILED(target->CreateSolidColorBrush(D2D1::ColorF(0), &ink))) {
-        target.Reset();
-        return false;
-      }
-    }
-    if (FAILED(target->BindDC(dc, &rc))) return false;
-    target->BeginDraw();
-    const float scale = 96.f / dpi;
-    damage = {rc.left * scale, rc.top * scale, rc.right * scale, rc.bottom * scale};
-    target->SetTransform(D2D1::Matrix3x2F::Translation(-damage.left, -damage.top));
-    return true;
-  }
-  bool Damaged(int x, int y, int width, int height) const {
+  bool Begin(int dpi, HDC dc, const RECT& rc);
+  bool End(HDC dc, const RECT& rc);
+  bool Damaged(float x, float y, float width, float height) const {
     return x < damage.right && x + width > damage.left && y < damage.bottom && y + height > damage.top;
   }
   ID2D1Brush* Brush(Color c, float alpha = 1) {
@@ -72,7 +56,7 @@ struct Canvas {
   }
   void TextAt(const Text& value, float x, float y, float w, float h, int size, Color c, int weight = 400,
               int align = 0, bool icon = false, bool wrap = false) {
-    if (value.empty() || w <= 0) return;
+    if (value.empty() || w <= 0 || !Damaged(x - 1, y - 1, w + 2, h + 2)) return;
     int key = size * 100000 + weight * 10 + align + (icon ? 4 : 0) + (wrap ? 10000 : 0);
     auto& format = styles[key];
     if (!format) {

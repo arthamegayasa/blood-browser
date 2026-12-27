@@ -108,7 +108,7 @@ int Browser::Start(HINSTANCE instance, const Launch& launch) {
   // Let CEF start navigation before dispatching the first paint.
   if (Active()->page.url.empty()) UpdateWindow(window_);
   SetTimer(window_, kPulse, 2000, nullptr);
-  if (Active()->page.url.empty()) SetFocus(search_);
+  FocusPage();
   return 0;
 }
 
@@ -182,8 +182,15 @@ void Browser::RedrawTab(int id) {
     return;
   }
   if (fullscreen_) return;
-  const RECT area = barY_ ? RECT{0, 0, Px(width_), Px(barY_)} : RECT{0, 0, Px(left_), Px(height_)};
-  InvalidateRect(window_, &area, FALSE);
+  // The hit map includes exactly the visible rows and pin tiles, even after
+  // scrolling or folding a group. A structural change already invalidates it.
+  for (const auto& hit : hits_) {
+    if (hit.action != A::Activate || hit.param != id) continue;
+    auto& row = hit.rect;
+    const RECT area{Px(row.left - 1), Px(row.top - 1), Px(row.right + 1), Px(row.bottom + 1)};
+    InvalidateRect(window_, &area, FALSE);
+    return;
+  }
 }
 
 void Browser::RedrawPanel() {
@@ -220,29 +227,6 @@ void Browser::Notify(const Text& msg) {
   Redraw();
 }
 
-void Browser::LayoutPage(Tab& tab) {
-  auto wnd = tab.Handle();
-  if (!wnd) return;
-  bool show = Visible(tab.id) && tab.error.empty() && !tab.closing;
-  auto boxRect = PageRect(tab.id);
-  // Minimize the inner Alloy widget while preserving its viewport size.
-  // SW_HIDE alone can switch document.visibilityState back to visible.
-  if (show)
-    Place(wnd, boxRect.left, boxRect.top, boxRect.right - boxRect.left, boxRect.bottom - boxRect.top, true);
-  if (auto widget = FindWindowExW(wnd, nullptr, L"Chrome_WidgetWin_1", nullptr)) {
-    if (show && IsIconic(widget)) {
-      // A minimized widget remembers its old width even if the CEF host
-      // changed size in the background. Restore it without stealing focus.
-      ShowWindow(widget, SW_SHOWNOACTIVATE);
-      RECT client{};
-      if (GetClientRect(wnd, &client)) Place(widget, 0, 0, client.right, client.bottom, true);
-    }
-    if (!show && !IsIconic(widget)) ShowWindow(widget, SW_SHOWMINNOACTIVE);
-  }
-  if (!show)
-    Place(wnd, -20000, boxRect.top, boxRect.right - boxRect.left, boxRect.bottom - boxRect.top, true);
-}
-
 void Browser::Layout() {
   if (!address_ || shuttingDown_) return;
   if (status_ && IsWindowVisible(status_)) ShowWindow(status_, SW_HIDE);
@@ -276,7 +260,7 @@ void Browser::Layout() {
   }
   Place(find_, Px(left_ + 22), Px(top_ - 32), Px(std::min(300, width_ - left_ - 216)), Px(22),
         finding_ && !settings);
-  for (auto& item : tabs_) LayoutPage(*item);
+  LayoutPages();
   if (!notice_.empty()) ShowStatus(notice_);
   PlaceSuggestions();
   visibleRows_ = std::max(1, (height_ - top_ - (panel_ == P::Performance ? 74 : 115)) / 56);
@@ -292,9 +276,10 @@ void Browser::FocusPage() {
   if (auto t = Active()) {
     if (t->page.url.empty())
       SetFocus(search_);
-    else if (t->web && t->error.empty())
-      t->web->GetHost()->SetFocus(true);
-    else
+    else if (t->view && t->error.empty()) {
+      if (auto host = t->view->GetWindow()) SetFocus(host->GetWindowHandle());
+      t->view->RequestFocus();
+    } else
       SetFocus(window_);
   }
 }
@@ -555,9 +540,9 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     }
     case WM_TIMER:
-      if (wp == kSave) Save();
+      if (wp == kSave && saveDue_ && GetTickCount64() >= saveDue_) Save();
       if (wp == kPulse) Tick();
-      if (wp == kDrain) DrainStartup();
+      if (wp == kDrain && !batchQueued_) DrainStartup();
       if (wp == kPrepare) {
         KillTimer(window_, kPrepare);
         PrepareRenderer();
@@ -666,6 +651,13 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
         SetPanel(P::None);
       return 0;
     }
+    case kContinueLaunch:
+      batchQueued_ = false;
+      DrainStartup();
+      return 0;
+    case kIconReady:
+      RedrawTab(static_cast<int>(wp));
+      return 0;
     case kDataCleared:
       if (!shuttingDown_) Notify(wp ? L"Cookies cleared" : L"HTTP cache cleared");
       return 0;
@@ -680,7 +672,7 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       }
       return 0;
     case kFinalize:
-      if (auto t = Get(static_cast<int>(wp)); t && t->Handle()) DestroyWindow(t->Handle());
+      if (auto t = Get(static_cast<int>(wp))) ReleasePage(*t);
       return 0;
     case kClosed:
       Remove(static_cast<int>(wp));

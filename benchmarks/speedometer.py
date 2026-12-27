@@ -200,6 +200,7 @@ def main():
         start = trial % len(args.browsers)
         for name in args.browsers[start:] + args.browsers[:start]:
             print(f"{name} trial {trial+1}", flush=True)
+            load = compare.before_trial()
             sample = measure(name, files, *calibration[name], args.smoke)
             focus.add(sample["focused"])
             if len(focus) != 1:
@@ -208,7 +209,7 @@ def main():
                   f"viewport {sample['viewport']}, focused {sample['focused']}", flush=True)
             if not args.smoke:
                 print(f"  Speedometer 3.1 {sample['score']:.3f}", flush=True)
-                runs.append({"browser": name, "trial": trial + 1, **sample})
+                runs.append({"browser": name, "trial": trial + 1, **load, **sample})
                 output.write_text(json.dumps(data, indent=2), encoding="utf-8")
     if args.smoke:
         print("Smoke passed. Single iterations are excluded from score reports.")
