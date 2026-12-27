@@ -25,8 +25,8 @@ std::wstring DefaultValue(const Setting& item) { return Numeric(item) ? std::to_
 
 bool Allowed(const Setting& item, int number) {
   if (item.type == Control::Toggle) return number == 0 || number == 1;
-  if (item.id == P::SidebarWidth) return number >= 184 && number <= 400;
-  if (item.id == P::SplitRatio) return number >= 25 && number <= 75;
+  if (item.id == P::SidebarWidth) return number >= kSidebarMin && number <= kSidebarMax;
+  if (item.id == P::SplitRatio) return number >= kSplitMin && number <= kSplitMax;
   return std::any_of(item.choices.begin(), item.choices.end(),
                      [number](const Choice& choice) { return choice.number == number; });
 }
@@ -135,7 +135,11 @@ bool Preferences::Load(Storage& store) {
   for (const auto& item : Catalog()) {
     if (item.type == Control::Command) continue;
     const auto it = saved.find(item.key);
-    if (it == saved.end() || !next.Assign(item, it->second).empty()) next.Assign(item, DefaultValue(item));
+    // Only a folder explicitly selected by the user may be canonicalized.
+    // A new junction at a saved path must never redirect automatic downloads.
+    if (it == saved.end() || !next.Assign(item, it->second).empty() ||
+        (item.type == Control::Folder && next.TextFor(item.id) != it->second))
+      next.Assign(item, DefaultValue(item));
   }
   if (next.Get(P::Startup) == 2 && next.TextFor(P::HomeUrl).empty()) next.Assign(Describe(P::Startup), L"0");
   if (next.TextFor(P::DownloadFolder).empty()) next.Assign(Describe(P::AskDownload), L"1");
@@ -172,9 +176,10 @@ std::wstring Preferences::Save(Storage& store, const PreferenceBatch& changes) {
     next.Assign(Describe(P::Startup), L"0");
   }
   if (!next.Get(P::AskDownload)) {
-    if (touched(P::AskDownload) && LocalFolder(next.TextFor(P::DownloadFolder)).empty())
+    const auto& folder = next.TextFor(P::DownloadFolder);
+    if (touched(P::AskDownload) && (folder.empty() || LocalFolder(folder) != folder))
       return L"Choose a download folder first.";
-    if (next.TextFor(P::DownloadFolder).empty()) next.Assign(Describe(P::AskDownload), L"1");
+    if (folder.empty()) next.Assign(Describe(P::AskDownload), L"1");
   }
   // Store linked choices together. Otherwise repairing a bad address or
   // folder can silently reactivate a previously rejected preference on restart.
@@ -185,7 +190,8 @@ std::wstring Preferences::Save(Storage& store, const PreferenceBatch& changes) {
   std::vector<std::pair<std::wstring, std::wstring>> updates;
   for (const auto& item : Catalog())
     if (touched(item.id)) updates.emplace_back(item.key, next.TextFor(item.id));
-  if (!store.SetSettings(updates)) return L"Could not save preferences. Please try again.";
+  const bool stopRestoring = Get(P::Startup) == 1 && next.Get(P::Startup) != 1;
+  if (!store.SetSettings(updates, stopRestoring)) return L"Could not save preferences. Please try again.";
   *this = std::move(next);
   return {};
 }

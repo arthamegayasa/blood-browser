@@ -146,6 +146,11 @@ void downloads_require_an_existing_local_folder(Storage& store, const fs::path& 
   CHECK(prefs.Load(store));
   CHECK(prefs.Get(P::AskDownload) == 0);
   CHECK(prefs.TextFor(P::DownloadFolder) == folder.native());
+  CHECK(store.SetSetting(L"downloadFolder", (folder / L".." / L"Test Downloads").native()));
+  CHECK(prefs.Load(store));
+  CHECK(prefs.TextFor(P::DownloadFolder).empty());
+  CHECK(prefs.Get(P::AskDownload) == 1);
+  CHECK(prefs.Save(store, {{P::DownloadFolder, folder.native()}, {P::AskDownload, L"0"}}).empty());
   CHECK(fs::remove(folder));
   CHECK(prefs.Load(store));
   CHECK(prefs.TextFor(P::DownloadFolder).empty());

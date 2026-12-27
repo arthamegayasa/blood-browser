@@ -277,6 +277,7 @@ void Browser::Layout() {
   Place(find_, Px(left_ + 22), Px(top_ - 32), Px(std::min(300, width_ - left_ - 216)), Px(22),
         finding_ && !settings);
   for (auto& item : tabs_) LayoutPage(*item);
+  if (!notice_.empty()) ShowStatus(notice_);
   PlaceSuggestions();
   visibleRows_ = std::max(1, (height_ - top_ - (panel_ == P::Performance ? 74 : 115)) / 56);
   panelOffset_ = std::clamp(panelOffset_, 0, std::max(0, static_cast<int>(rows_.size()) - visibleRows_));
@@ -614,7 +615,7 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       Scroll(GET_WHEEL_DELTA_WPARAM(wp) > 0 ? -2 : 2);
       return 0;
     case WM_XBUTTONUP:
-      SelectAction(GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? A::Back : A::Forward);
+      if (panel_ != P::Settings) SelectAction(GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? A::Back : A::Forward);
       return TRUE;
     case WM_LBUTTONDOWN: {
       DismissSuggestions();

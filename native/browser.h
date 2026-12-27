@@ -197,7 +197,7 @@ struct TabStrip {
   std::set<std::pair<int, Text>> folded;
   int rowHeight = 38, start = 0, label = 0, tileColumns = 4;
   bool compact = false, narrow = false, expandNarrow = false;
-  int maxWidth = 400;
+  int maxWidth = kSidebarMax;
 };
 
 struct Toolbar {
@@ -319,6 +319,10 @@ class Browser {
   void LayoutStrip();
   void LayoutToolbar();
   int Divider() const;
+  using TabList = std::vector<std::unique_ptr<Tab>>;
+  TabList::iterator GroupEnd(int workspace, const Text& group, TabList::iterator fallback);
+  void OrderPins();
+  void MoveToWorkspace(Tab& tab, int workspace);
   void MoveTab(int id, int target, bool after);
   void GroupTab(int id, const Text& group);
   void NameGroup(int id);
@@ -411,7 +415,7 @@ class Browser {
   WINDOWPLACEMENT previous_{};
   Panel panel_ = Panel::None;
   Text notice_, lastQuery_, findCount_;
-  std::vector<std::unique_ptr<Tab>> tabs_;
+  TabList tabs_;
   std::unique_ptr<Tab> spare_;
   std::shared_ptr<int> spareKey_;
   std::vector<Download> downloads_;

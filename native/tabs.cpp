@@ -142,11 +142,15 @@ void Browser::StartTabs(const Launch& launch) {
     if (record.pinned || record.group.size() > 40 || !IsPlainText(record.group)) record.group.clear();
     Add(std::move(record), false, false);
   }
-  Activate(tabs_[index]->id, false);
+  const int selected = tabs_[index]->id;
   for (size_t i = 0; i < tabs_.size(); ++i) {
-    if (tabs_[i]->id != active_ && bb_initial_state(static_cast<uint32_t>(i), index, i < restoredCount))
+    if (tabs_[i]->id != selected && bb_initial_state(static_cast<uint32_t>(i), index, i < restoredCount))
       startup_.push_back(tabs_[i]->id);
   }
+  // A 0.1 session can have reopened pins after ordinary tabs. Bind launch
+  // decisions to IDs before restoring the visible and keyboard order.
+  if (restoredCount) OrderPins();
+  Activate(selected, false);
   ScheduleStartup();
   if (Active()->page.url.empty()) SetFocus(search_);
 }
@@ -221,14 +225,11 @@ int Browser::Add(SessionTab record, bool select, bool load) {
     auto current = Active();
     bool adjacent =
         prefs_.Get(Pref::NewTabPosition) && current && current->page.workspace == record.workspace;
-    if (record.pinned || (adjacent && current->page.pinned)) {
+    if (!record.group.empty()) {
+      // An existing group takes precedence over adjacency to a selected pin.
+      where = GroupEnd(record.workspace, record.group, tabs_.end());
+    } else if (record.pinned || (adjacent && current->page.pinned)) {
       where = std::find_if(tabs_.begin(), tabs_.end(), [](const auto& tab) { return !tab->page.pinned; });
-    } else if (!record.group.empty()) {
-      // Reopening a closed group member should not split a different group.
-      auto last = std::find_if(tabs_.rbegin(), tabs_.rend(), [&](const auto& candidate) {
-        return candidate->page.workspace == record.workspace && candidate->page.group == record.group;
-      });
-      if (last != tabs_.rend()) where = last.base();
     } else if (adjacent) {
       // Keep the session's traversal order equal to the grouped visual order.
       record.group = current->page.group;

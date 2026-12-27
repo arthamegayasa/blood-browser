@@ -51,7 +51,8 @@ class Storage {
 
   bool SetSetting(const std::wstring& key, const std::wstring& value) noexcept;
   std::wstring Setting(const std::wstring& key, const std::wstring& fallback = L"") noexcept;
-  bool SetSettings(const std::vector<std::pair<std::wstring, std::wstring>>& values) noexcept;
+  bool SetSettings(const std::vector<std::pair<std::wstring, std::wstring>>& values,
+                   bool clearSession = false) noexcept;
   std::map<std::wstring, std::wstring> Settings() noexcept;
   std::wstring Error() const noexcept;
 

@@ -23,15 +23,15 @@ def settings(app):
     return search
 
 
-def select(app, name, action=win32con.VK_RIGHT):
+def select(app, name, action=win32con.VK_RIGHT, *, modal=False):
     search = win32gui.GetDlgItem(app.window, 12)
     if not win32gui.IsWindowVisible(search):
         raise AssertionError("Settings search is not visible")
     shortcut(app, "F", control=12)
     win32gui.SendMessage(search, win32con.WM_SETTEXT, 0, name)
     key(search, win32con.VK_DOWN)
-    if action == win32con.VK_RETURN:
-        # Enter may synchronously open a modal window.
+    if modal or action == win32con.VK_RETURN:
+        # Post when the selected command can open a modal window.
         win32gui.PostMessage(app.window, win32con.WM_KEYDOWN, action, 0)
     else:
         key(app.window, action)
@@ -78,7 +78,6 @@ class SettingsTests(unittest.TestCase):
                 until(lambda: win32gui.IsWindowVisible(win32gui.GetDlgItem(app.window, 10)))
                 wait_title(app, "Workspace 0")
                 app.close()
-
 
     def test_change_layout_and_preset_then_reset_without_losing_web_data(self):
         from vertical import bounds
@@ -136,6 +135,102 @@ class SettingsTests(unittest.TestCase):
             raise ValueError("Unexpected table")
         with closing(sqlite3.connect(folder / "browser.sqlite3")) as db:
             return db.execute("SELECT count(*) FROM " + table).fetchone()[0]
+
+    def test_settings_shields_the_document_from_mouse_history_buttons(self):
+        import time
+        from desktop import text
+
+        def mouse(button):
+            # WM_XBUTTONUP with XBUTTON1 (back) or XBUTTON2 (forward).
+            win32gui.SendMessageTimeout(app.window, 0x020C, button << 16, 0, win32con.SMTO_ABORTIFHUNG, 2000)
+
+        with workload(2) as (folder, pages):
+            with Browser("Blood", folder, pages.urls[:1]) as app:
+                ready(app)
+                wait_title(app, "Workspace 0")
+                enter(app, 10, pages.urls[1])
+                wait_title(app, "Workspace 1")
+                for button, current, target in ((1, 1, 0), (2, 0, 1)):
+                    settings(app)
+                    mouse(button)
+                    time.sleep(.3)  # Allow a spurious asynchronous history navigation to complete.
+                    leave_settings(app)
+                    self.assertEqual(text(app), pages.urls[current])
+                    mouse(button)
+                    wait_title(app, f"Workspace {target}")
+                app.close()
+
+    def test_shortcut_guide_tracks_the_selected_preset(self):
+        from downloads import descendants
+
+        with workload(1) as (folder, _):
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                settings(app)
+                for edge in (True, False):
+                    if not edge:
+                        select(app, "Keyboard preset")
+                    select(app, "Keyboard shortcuts", win32con.VK_RETURN)
+                    guide = dialog(app, "Keyboard shortcuts")
+                    body = "\n".join(edit_value(h) for h in descendants(app, guide, "Static"))
+                    address = next(line for line in body.splitlines() if "Focus address" in line)
+                    layout = next(line for line in body.splitlines() if "Switch tab layout" in line)
+                    self.assertEqual("Ctrl+K" in address, edge)
+                    self.assertEqual("Ctrl+E" in address, edge)
+                    self.assertEqual("Ctrl+Shift+B" in layout, not edge)
+                    win32gui.PostMessage(guide, win32con.WM_CLOSE, 0, 0)
+                    until(lambda: not win32gui.IsWindow(guide))
+                app.close()
+
+    def test_disabling_session_restore_requires_explicit_confirmation(self):
+        with workload(2) as (folder, pages):
+            with Browser("Blood", folder, pages.urls) as app:
+                ready(app)
+                pages.wait_all()
+                until(lambda: self.count(folder, "session") == 2)
+                settings(app)
+                select(app, "When Blood starts", win32con.VK_LEFT, modal=True)
+                answer(dialog(app, "Stop restoring tabs?"), win32con.IDNO)
+                self.assertEqual(saved(folder).get("restore", "1"), "1")
+                self.assertEqual(self.count(folder, "session"), 2)
+                app.close()
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                wait_title(app, "Workspace 0")
+                settings(app)
+                select(app, "When Blood starts", win32con.VK_LEFT, modal=True)
+                answer(dialog(app, "Stop restoring tabs?"), win32con.IDYES)
+                until(lambda: self.count(folder, "session") == 0)
+                self.assertEqual(saved(folder)["restore"], "0")
+                leave_settings(app)
+                app.next_tab()
+                wait_title(app, "Workspace 1")
+                app.close()
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                wait_title(app, "New tab")
+                app.close()
+
+    def test_failed_session_cleanup_keeps_previous_startup_choice(self):
+        with workload(1) as (folder, pages):
+            with Browser("Blood", folder, pages.urls) as app:
+                ready(app)
+                wait_title(app, "Workspace 0")
+                until(lambda: self.count(folder, "session") == 1)
+                settings(app)
+                with closing(sqlite3.connect(folder / "browser.sqlite3")) as db:
+                    db.execute("CREATE TRIGGER reject_cleanup BEFORE DELETE ON session "
+                               "BEGIN SELECT RAISE(ABORT, 'cleanup blocked'); END")
+                    try:
+                        select(app, "When Blood starts", win32con.VK_LEFT, modal=True)
+                        answer(dialog(app, "Stop restoring tabs?"), win32con.IDYES)
+                        # Synchronize with the UI thread after the modal returns.
+                        key(app.window, win32con.VK_ESCAPE)
+                        self.assertEqual(saved(folder).get("restore", "1"), "1")
+                        self.assertEqual(self.count(folder, "session"), 1)
+                    finally:
+                        db.execute("DROP TRIGGER reject_cleanup")
+                app.close()
 
     def test_cache_cleanup_reloads_only_after_confirmation(self):
         class CacheHandler(Handler):

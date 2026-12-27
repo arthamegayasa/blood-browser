@@ -182,7 +182,7 @@ void Browser::SelectSetting(Pref id, int step) {
   v.nav = false;
   const auto& item = Describe(id);
   if (item.type == Control::Toggle) {
-    Change(id, !prefs_.Get(id));
+    if (Change(id, !prefs_.Get(id)) && id == Pref::Collapsed) strip_.expandNarrow = !prefs_.Get(id);
     return;
   }
   if (!item.choices.empty()) {
@@ -256,6 +256,7 @@ void Browser::ResetPreferences(bool appearance) {
   if (!error.empty())
     Notify(error);
   else {
+    strip_.expandNarrow = false;
     ApplyPreferences(false, !appearance);
     Notify(appearance ? L"Appearance reset" : L"Settings reset");
   }
@@ -327,10 +328,20 @@ void Browser::EditPreference(Pref id) {
 
 void Browser::ShowShortcuts() {
   Text message = L"Current preset    " + prefs_.Display(Pref::EdgeKeys) + L"\n\n";
-  message += L"Focus address\t\tCtrl+L / Alt+D\nFind a tab\t\t" + Binding(A::Tabs) + L"\nCommands\t\t" +
-             Binding(A::Commands);
-  message += L"\nBookmarks\t\t" + Binding(A::Bookmarks) + L"\nFavorites bar\t\t" + Binding(A::ShowFavorites);
-  message += L"\nCollapse sidebar\t\tCtrl+Alt+B\nSwitch tab layout\t\tCtrl+Shift+,\nSplit view\t\tCtrl+\\";
+  const bool edge = prefs_.Get(Pref::EdgeKeys) != 0;
+  message += L"Focus address\t\tCtrl+L / Alt+D / F4";
+  if (edge) message += L" / Ctrl+E / Ctrl+K";
+  message += L"\nFind a tab\t\t" + Binding(A::Tabs);
+  if (!edge) message += L" / Ctrl+Shift+A";
+  message += L"\nCommands\t\t" + Binding(A::Commands);
+  if (!edge) message += L" / Ctrl+Shift+P";
+  message += L"\nBookmarks\t\t" + Binding(A::Bookmarks);
+  if (!edge) message += L" / Ctrl+Shift+O";
+  message += L"\nFavorites bar\t\t" + Binding(A::ShowFavorites);
+  if (edge) message += L" / Ctrl+Alt+F";
+  message += L"\nCollapse sidebar\t\tCtrl+Alt+B\nSwitch tab layout\t\tCtrl+Shift+,";
+  if (!edge) message += L" / Ctrl+Shift+B";
+  message += L"\nSplit view\t\tCtrl+\\";
   message +=
       L"\nNew tab\t\t\tCtrl+T\nClose tab\t\tCtrl+W\nReopen tab\t\tCtrl+Shift+T\nNext tab\t\t\tCtrl+Tab";
   message += L"\nHistory\t\t\tCtrl+H\nDownloads\t\tCtrl+J\nFind on page\t\tCtrl+F\nSettings\t\t\tCtrl+,";

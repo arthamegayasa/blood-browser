@@ -24,13 +24,13 @@ Blood saves changes in the current profile. A failed save leaves the previous va
 - The **Pinned tab tray** shows workspace pins above the workspace name. Overflow pins join the list. In compact and horizontal layouts all pins stay in the list. Right-click to pin or unpin, drag to reorder and middle-click to close. Pins precede ordinary tabs.
 - **New tab position** places tabs at the end by default. Choose After active tab to keep the next tab next to the current one. If you insert into a group, the new tab joins it. **After closing a tab** chooses the next or previous neighbor. **Confirm closing multiple tabs** adds a window-close prompt.
 - **Split view direction** offers side-by-side columns and stacked rows. Open two pages in one workspace, then press Ctrl+\\ or right-click a tab and choose **Split view with this tab**. Choose a **Split ratio** or drag the divider between 25% and 75%. Press Ctrl+\\ again to leave split view.
-- **Workspace 1, 2 and 3 names** initially read Personal, Focus and Research. Use distinct names up to 32 characters. A blank name restores its default. The workspace menu switches workspaces or moves the active tab. The command palette accepts the workspace name. Moving a tab out of a group to another workspace leaves the source group behind. All workspaces share site data, settings, history and bookmarks.
+- **Workspace 1, 2 and 3 names** initially read Personal, Focus and Research. Use distinct names up to 32 characters. A blank name restores its default. The workspace menu switches workspaces or moves the active tab. The command palette accepts the workspace name. A moved tab goes to the end of the new workspace’s pinned or regular tabs and leaves its group behind. All workspaces share site data, settings, history and bookmarks.
 
 **Organize a reading list.** Right-click a tab and choose **New group**. Drag related tabs onto the heading or choose a group in the tab menu. Click the heading to fold or expand it. Right-click a member to rename the group or remove the member. Groups belong to one workspace. Pinning a member removes it from its group. The expanded vertical layout shows group headings. Search can still find grouped tabs in compact or horizontal layouts.
 
 ## Home & startup
 
-- **When Blood starts** defaults to Continue session. A restart restores up to 500 entries and loads the selected page first. New tab and Home page turn off session saving and clear the saved session. Set a valid **Home page** before selecting it for startup. An explicit launch URL takes precedence over opening Home. Use Alt+Home to go there.
+- **When Blood starts** defaults to Continue session. A restart restores up to 500 entries and loads the selected page first. Switching from Continue session to New tab or Home page asks for confirmation before clearing the saved tabs, pins and groups. Cancel keeps your session and startup setting. Confirming leaves current tabs open and turns off session saving. Set a valid **Home page** before selecting it for startup. An explicit launch URL takes precedence over opening Home. Use Alt+Home to go there.
 - Choose Plain, Waves or Hills under **New tab background**. **Clock** offers 24-hour, 12-hour or Hidden. **Show date** is independent.
 - **Show site shortcuts** and **Site shortcut labels** control the six new-tab links. Edit each address here or right-click its icon. Use an HTTP or HTTPS address without embedded credentials. A blank address restores the corresponding default of Google, YouTube, GitHub, Wikipedia, PubMed or Scholar. The links are independent of bookmarks and pins.
 
@@ -57,7 +57,7 @@ Blood saves changes in the current profile. A failed save leaves the previous va
 
 ## Downloads
 
-Use **Download folder** to select a local directory. **Ask where to save** starts on. Turning it off requires a valid folder. Automatic saving is restricted to [recognized document and media extensions](../native/download_policy.cpp). Other types, invalid names or unavailable folders still require a prompt. Automatic saves add a numeric suffix when a destination already exists. Blood never runs an attachment automatically.
+Use **Download folder** to select a local directory. **Ask where to save** starts on. Turning it off requires a valid folder. Automatic saving is restricted to [recognized document and media extensions](../native/download_policy.cpp). Other types, invalid names, unavailable folders and folders that now point to a different destination still require a prompt. Automatic saves add a numeric suffix when a destination already exists. Blood never runs an attachment automatically.
 
 **Open downloads when starting** shows the transfer panel for a new download. Use Ctrl+J at any time. A running item can be cancelled. A completed item opens its containing folder. The list covers the current session.
 
@@ -74,11 +74,11 @@ Use **Download folder** to select a local directory. **Ask where to save** start
 
 | Action | Edge preset | Blood preset |
 | --- | --- | --- |
-| Address bar | Ctrl+L, Ctrl+E or Ctrl+K | Ctrl+L |
+| Address bar | Ctrl+L, Alt+D, F4, Ctrl+E or Ctrl+K | Ctrl+L, Alt+D or F4 |
 | Find a tab | Ctrl+Shift+A | Ctrl+E or Ctrl+Shift+A |
 | Commands | Ctrl+Shift+P | Ctrl+K or Ctrl+Shift+P |
-| Bookmarks | Ctrl+Shift+O | Ctrl+B |
-| Favorites bar | Ctrl+Shift+B | Ctrl+Alt+F |
+| Bookmarks | Ctrl+Shift+O | Ctrl+B or Ctrl+Shift+O |
+| Favorites bar | Ctrl+Shift+B or Ctrl+Alt+F | Ctrl+Alt+F |
 | Switch tab position | Ctrl+Shift+, | Ctrl+Shift+B or Ctrl+Shift+, |
 
 The Edge preset covers these common shortcuts. It has no connection to Microsoft Edge profiles or accounts.

@@ -9,6 +9,11 @@
 
 namespace blood {
 
+inline constexpr int kSidebarMin = 184;
+inline constexpr int kSidebarMax = 400;
+inline constexpr int kSplitMin = 25;
+inline constexpr int kSplitMax = 75;
+
 enum class Group {
   Appearance,
   Tabs,

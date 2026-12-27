@@ -18,8 +18,8 @@ void Browser::LayoutStrip() {
     s.narrow = width_ < 810;
     if (!s.narrow) s.expandNarrow = false;
     const int reserve = s.narrow ? 490 : panel_ != Panel::None ? 615 : 570;
-    s.maxWidth = std::clamp(width_ - reserve, 184, 400);
-    s.compact = prefs_.Get(Pref::Collapsed) || (s.narrow && !s.expandNarrow);
+    s.maxWidth = std::clamp(width_ - reserve, kSidebarMin, kSidebarMax);
+    s.compact = s.narrow ? !s.expandNarrow : prefs_.Get(Pref::Collapsed) != 0;
     left_ = s.compact ? 54 : std::min(width, s.maxWidth);
   }
   s.rowHeight = s.compact ? 40 : std::array<int, 3>{38, 32, 46}[prefs_.Get(Pref::Density)];

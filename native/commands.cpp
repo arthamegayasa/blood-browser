@@ -63,7 +63,10 @@ bool Browser::Keys(int key, bool ctrl, bool shift, bool alt) {
         cmd = A::Bookmark;
         break;
       case 'B':
-        cmd = shift ? (edge ? A::ShowFavorites : A::SwitchLayout) : A::Bookmarks;
+        if (shift)
+          cmd = edge ? A::ShowFavorites : A::SwitchLayout;
+        else if (!edge)
+          cmd = A::Bookmarks;
         break;
       case 'O':
         if (shift) cmd = A::Bookmarks;
@@ -408,7 +411,7 @@ void Browser::SelectAction(A action, int param) {
         target->page.group.clear();
         Resume(*target);
       }
-      std::stable_partition(tabs_.begin(), tabs_.end(), [](const auto& x) { return x->page.pinned; });
+      OrderPins();
       PositionTabs();
       Layout();
       SaveSoon();
@@ -430,24 +433,19 @@ void Browser::SelectAction(A action, int param) {
       break;
     case A::SendToSpace:
       if (param >= 0 && param <= kLastWorkspace) {
-        if (t->page.workspace != param) t->page.group.clear();
-        t->page.workspace = param;
+        MoveToWorkspace(*t, param);
         split_ = 0;
         Activate(t->id);
       }
       break;
     case A::ToggleSidebar:
       if (horizontal_)
-        SavePreferences({{Pref::Horizontal, L"0"}, {Pref::Collapsed, L"0"}});
+        Change(Pref::Horizontal, 0);
       else if (strip_.narrow) {
         // An automatic collapse at small widths never overwrites the wide-window choice.
         strip_.expandNarrow = strip_.compact;
-        if (strip_.expandNarrow && prefs_.Get(Pref::Collapsed))
-          Change(Pref::Collapsed, 0);
-        else {
-          Layout();
-          PositionTabs();
-        }
+        Layout();
+        PositionTabs();
       } else
         Change(Pref::Collapsed, !prefs_.Get(Pref::Collapsed));
       break;

@@ -47,7 +47,96 @@ def command(app, label):
     until(lambda: not win32gui.IsWindowVisible(search))
 
 
+def saved_tabs(folder, urls, *, active=0, pins=(), grouped=()):
+    """Construct a saved session without fetching any of its pages."""
+    with Browser("Blood", folder, []) as app:
+        ready(app)
+        app.close()
+    with closing(sqlite3.connect(folder / "browser.sqlite3")) as db, db:
+        db.execute("DELETE FROM session")
+        db.executemany("INSERT INTO session(slot,url,title,pinned,workspace,active) VALUES(?,?,?,?,0,?)",
+                       ((i, url, f"Original {i}", i in pins, i == active) for i, url in enumerate(urls)))
+        db.executemany("INSERT INTO session_groups(slot,name) VALUES(?, 'Reading')", ((i,) for i in grouped))
+
+
 class VerticalTests(unittest.TestCase):
+    def test_old_session_restores_pin_first_without_loading_it_or_changing_selection(self):
+        with workload(3) as (folder, pages):
+            saved_tabs(folder, pages.urls, active=1, pins=(2,))
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                wait_title(app, "Workspace 1")
+                self.assertEqual(pages.wait_frame(app.start)[0], 1)
+                self.assertEqual(set(pages.ready), {1})
+                shortcut(app, "1")
+                wait_title(app, "Workspace 2")
+                app.next_tab()
+                wait_title(app, "Workspace 0")
+                app.close()
+
+    def test_reopening_a_grouped_tab_from_a_pin_preserves_the_sidebar_order(self):
+        from runtime_preferences import seed
+
+        with workload(4) as (folder, pages):
+            saved_tabs(folder, pages.urls, active=3, pins=(0,), grouped=(2, 3))
+            seed(folder, newTabPosition=1)
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                wait_title(app, "Workspace 3")
+                shortcut(app, "W")
+                until(lambda: "Workspace 3" not in win32gui.GetWindowText(app.window))
+                shortcut(app, "1")
+                wait_title(app, "Workspace 0")
+                shortcut(app, "T", shift=True)
+                wait_title(app, "Workspace 3")
+                app.next_tab()
+                wait_title(app, "Workspace 0")
+                shortcut(app, "3")
+                wait_title(app, "Workspace 2")
+                app.close()
+
+    def test_returning_a_tab_to_its_workspace_keeps_remaining_group_together(self):
+        with workload(3) as (folder, pages):
+            saved_tabs(folder, pages.urls, active=1, grouped=(0, 1, 2))
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                wait_title(app, "Workspace 1")
+                command(app, "Move tab to Focus")
+                command(app, "Move tab to Personal")
+                shortcut(app, "2")
+                wait_title(app, "Workspace 2")
+                app.next_tab()
+                wait_title(app, "Workspace 1")
+                app.close()
+            with closing(sqlite3.connect(folder / "browser.sqlite3")) as db:
+                rows = db.execute("SELECT url,name FROM session LEFT JOIN session_groups "
+                                  "USING(slot) ORDER BY slot").fetchall()
+            self.assertEqual(rows, [(pages.urls[0], "Reading"), (pages.urls[2], "Reading"),
+                                    (pages.urls[1], None)])
+
+    def test_failed_divider_save_restores_geometry_and_shows_an_error(self):
+        from downloads import descendants, edit_value
+
+        with workload(1) as (folder, pages):
+            with Browser("Blood", folder, pages.urls) as app:
+                ready(app)
+                wait_title(app, "Workspace 0")
+                original = bounds(app)[0]
+                with closing(sqlite3.connect(folder / "browser.sqlite3")) as db:
+                    # Reject just this write. Locking the whole database also fails
+                    # concurrent session autosaves and replaces the notice under test.
+                    db.execute("CREATE TRIGGER reject_width BEFORE INSERT ON settings "
+                               "WHEN NEW.key = 'sidebarWidth' BEGIN SELECT RAISE(ABORT, 'blocked'); END")
+                    try:
+                        drag(app, (239, 301), (303, 301))
+                        self.assertEqual(bounds(app)[0], original)
+                        until(lambda: any("Could not save preferences" in edit_value(hwnd)
+                                          for hwnd in descendants(app, app.window, "Static")),
+                              timeout=1, message="The failure notice was hidden on a live page")
+                    finally:
+                        db.execute("DROP TRIGGER reject_width")
+                app.close()
+
     def test_clicks_immediately_after_resize_use_new_button_locations(self):
         with workload(1) as (folder, _):
             with Browser("Blood", folder, []) as app:
@@ -86,6 +175,38 @@ class VerticalTests(unittest.TestCase):
                 until(lambda: bounds(app)[:2] == wide[:2])
                 app.close()
 
+    def test_temporary_expansion_preserves_an_explicit_compact_preference(self):
+        with workload(1) as (folder, _):
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                click(app, 211, 26)
+                self.assertEqual(saved(folder)["collapsed"], "1")
+                resize(app, 780)
+                click(app, 27, 26)
+                self.assertGreater(bounds(app)[0], 320)
+                self.assertEqual(saved(folder)["collapsed"], "1")
+                resize(app, 1000)
+                self.assertLess(bounds(app)[0], 300)
+                app.close()
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                self.assertLess(bounds(app)[0], 300)
+                self.assertLess(bounds(app)[1], 38)
+                app.close()
+
+    def test_horizontal_toolbar_returns_to_saved_compact_layout(self):
+        with workload(1) as (folder, _):
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                click(app, 211, 26)
+                self.assertEqual(saved(folder)["collapsed"], "1")
+                shortcut(app, chr(0xBC), shift=True)
+                until(lambda: bounds(app)[1] > 45)
+                click(app, 22, 66)
+                until(lambda: bounds(app)[1] < 38)
+                self.assertEqual(saved(folder)["collapsed"], "1")
+                self.assertLess(bounds(app)[0], 300)
+                app.close()
 
     def test_keyboard_steps_from_dragged_width_to_nearest_preset(self):
         with workload(1) as (folder, _):

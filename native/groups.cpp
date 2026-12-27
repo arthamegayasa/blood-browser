@@ -13,23 +13,39 @@ void MoveBefore(TabPosition source, TabPosition slot) {
 }
 }  // namespace
 
+Browser::TabList::iterator Browser::GroupEnd(int workspace, const Text& group, TabList::iterator fallback) {
+  auto last = std::find_if(tabs_.rbegin(), tabs_.rend(), [&](const auto& tab) {
+    return tab->page.workspace == workspace && tab->page.group == group;
+  });
+  return last == tabs_.rend() ? fallback : last.base();
+}
+
+void Browser::OrderPins() {
+  std::stable_partition(tabs_.begin(), tabs_.end(), [](const auto& tab) { return tab->page.pinned; });
+}
+
+void Browser::MoveToWorkspace(Tab& tab, int workspace) {
+  if (tab.page.workspace == workspace) return;
+  tab.page.group.clear();
+  tab.page.workspace = workspace;
+  // Moving a tab back to a workspace must not split its former group.
+  MoveBefore(tabs_.begin() + Index(tab.id), tabs_.end());
+  if (tab.page.pinned) OrderPins();
+}
+
 void Browser::GroupTab(int id, const Text& name) {
   auto tab = Get(id);
   if (!tab || tab->closing || shuttingDown_) return;
   if (tab->page.pinned && !name.empty()) tab->page.pinned = false;
   const auto& group = name.empty() ? tab->page.group : name;
   if (!group.empty()) {
-    auto last = std::find_if(tabs_.rbegin(), tabs_.rend(), [&](const auto& other) {
-      return other->page.workspace == tab->page.workspace && other->page.group == group;
-    });
-    if (last != tabs_.rend()) {
-      // On removal, place the ungrouped tab directly after the group.
-      MoveBefore(tabs_.begin() + Index(id), last.base());
-    }
+    // On removal, place the ungrouped tab directly after the group.
+    const auto source = tabs_.begin() + Index(id);
+    MoveBefore(source, GroupEnd(tab->page.workspace, group, source));
   }
   tab->page.group = name;
   strip_.folded.erase({tab->page.workspace, name});
-  std::stable_partition(tabs_.begin(), tabs_.end(), [](const auto& item) { return item->page.pinned; });
+  OrderPins();
   Layout();
   PositionTabs();
   SaveSoon();
@@ -92,12 +108,12 @@ bool Browser::DragMove(POINT pt, bool finish) {
   if (!drag_.moved) drag_.moved = std::abs(pt.x - drag_.origin.x) > 4 || std::abs(pt.y - drag_.origin.y) > 4;
   const bool moved = drag_.moved;
   if (moved) {
-    if (drag_.kind == A::ResizeRail) drag_.value = std::clamp<int>(pt.x, 184, strip_.maxWidth);
+    if (drag_.kind == A::ResizeRail) drag_.value = std::clamp<int>(pt.x, kSidebarMin, strip_.maxWidth);
     if (drag_.kind == A::ResizeSplit) {
       const bool stacked = prefs_.Get(Pref::SplitDirection) != 0;
       const int position = stacked ? pt.y - top_ : pt.x - left_;
       const int length = stacked ? height_ - top_ : width_ - pane_ - left_;
-      drag_.value = std::clamp(MulDiv(position, 100, std::max(1, length)), 25, 75);
+      drag_.value = std::clamp(MulDiv(position, 100, std::max(1, length)), kSplitMin, kSplitMax);
     }
     if (!finish) {
       if (drag_.kind == A::Activate)

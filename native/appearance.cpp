@@ -86,7 +86,7 @@ void Browser::ApplyPreferences(bool initial, bool pageChanges) {
   UpdateSystemTheme();
   if (initial) return;
   if (pageChanges) RefreshPagePreferences();
-  if (previousRestore != restoring_) Save();
+  if (!previousRestore && restoring_) Save();
   if (panel_ == Panel::Settings)
     SettingsRows();
   else if (panel_ != Panel::None)
@@ -120,7 +120,25 @@ bool Browser::SavePreferences(const PreferenceBatch& changes) {
   return true;
 }
 
-bool Browser::Change(Pref id, int number) { return SavePreferences({{id, std::to_wstring(number)}}); }
+bool Browser::Change(Pref id, int number) {
+  if (id == Pref::Startup && restoring_ && number != 1) {
+    if (number == 2 && prefs_.TextFor(Pref::HomeUrl).empty()) {
+      Notify(L"Set a home address first.");
+      return false;
+    }
+    if (!sessionReadable_) {
+      Notify(L"Cannot change startup while the saved session is unreadable.");
+      return false;
+    }
+    if (MessageBoxW(window_,
+                    L"Blood will clear the saved session, including pinned tabs and groups.\n\n"
+                    L"Your current tabs will stay open, but will no longer be saved for the next launch.",
+                    L"Stop restoring tabs?", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES ||
+        shuttingDown_)
+      return false;
+  }
+  return SavePreferences({{id, std::to_wstring(number)}});
+}
 
 Text Browser::WorkspaceName(int index) const { return prefs_.Display(WorkspacePref(index)); }
 }  // namespace blood

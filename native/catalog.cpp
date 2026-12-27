@@ -158,7 +158,7 @@ const std::vector<Setting>& Catalog() {
        Control::Choice,
        L"restore",
        L"When Blood starts",
-       L"Restore the active page first, or start fresh.",
+       L"Starting fresh clears saved tabs after confirmation.",
        1,
        {{0, L"New tab"}, {1, L"Continue session"}, {2, L"Home page"}}},
       {Pref::HomeUrl,

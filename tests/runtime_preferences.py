@@ -180,6 +180,31 @@ class RuntimePreferences(unittest.TestCase):
                 self.assertFalse(list(destination.iterdir()))
                 app.close()
 
+    def test_replacing_saved_download_folder_with_a_junction_requires_save_as(self):
+        import _winapi
+
+        with workload(1) as (folder, pages):
+            selected = folder / "Downloads"
+            other = folder / "Other folder"
+            other.mkdir()
+            seed(folder, downloadFolder=str(selected), askDownload=0)
+            _winapi.CreateJunction(str(other), str(selected))
+            try:
+                self.assertTrue(selected.is_junction())
+                self.assertEqual(selected.resolve(), other.resolve())
+                pages.RequestHandlerClass = AttachmentHandler
+                pages.pages[f"/{pages.key}/0"] = link_page("Download test", 'href="payload"')
+                with Browser("Blood", folder, pages.urls) as app:
+                    ready(app)
+                    wait_title(app, "Download test")
+                    click_link(app)
+                    cancel_save(app)
+                    self.assertFalse(list(other.iterdir()))
+                    app.close()
+            finally:
+                if selected.is_junction() and selected.resolve() == other.resolve():
+                    selected.rmdir()
+
     def test_missing_download_folder_still_prompts(self):
         with workload(1) as (folder, pages):
             destination = folder / "No longer mounted"

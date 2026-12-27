@@ -112,6 +112,29 @@ class Shortcuts(unittest.TestCase):
                 until(lambda: 1 in pages.ready)
                 app.close()
 
+    def test_edge_preset_leaves_ctrl_b_to_web_editors(self):
+        from downloads import descendants
+
+        with workload(1) as (folder, pages):
+            pages.pages[f"/{pages.key}/0"] = b"""<!doctype html><textarea></textarea><script>
+                addEventListener('keydown', e => {
+                  if (e.ctrlKey && e.key.toLowerCase() === 'b') document.title = 'Bold shortcut';
+                });
+                requestAnimationFrame(() => requestAnimationFrame(() => {
+                  document.querySelector('textarea').focus();
+                  document.title = 'Editor ready';
+                }));</script>"""
+            with Browser("Blood", folder, pages.urls) as app:
+                ready(app)
+                wait_title(app, "Editor ready")
+                (widget,) = until(lambda: descendants(app, app.window, "Chrome_WidgetWin_1"))
+                shortcut(app, "B", widget=widget)
+                wait_title(app, "Bold shortcut")
+                self.assertFalse(win32gui.IsWindowVisible(win32gui.GetDlgItem(app.window, 12)))
+                shortcut(app, "O", shift=True, widget=widget)
+                until(lambda: win32gui.IsWindowVisible(win32gui.GetDlgItem(app.window, 12)))
+                app.close()
+
     def test_edge_keys_from_a_live_web_widget(self):
         from downloads import descendants
         from settings import key

@@ -16,10 +16,10 @@ The address dropdown is its own nonactivating child window. Showing matches keep
 
 ## Persistence and downgrade
 
-- Validate a candidate preferences snapshot before publishing it. Commit linked keys together in one SQLite transaction. Apply the new snapshot only after a successful write. Failed batches leave the old settings in memory and on disk. Reset is a preferences operation, separate from clearing web data.
+- Validate a candidate preferences snapshot before publishing it. Commit linked keys together in one SQLite transaction. Apply the new snapshot only after a successful write. Failed batches leave the old settings in memory and on disk. Reset is a preferences operation, separate from clearing web data. Leaving Continue session requires confirmation. The startup change and session deletion commit together so that a failed cleanup leaves the restore setting intact.
 - Keep the six-column session table readable by 0.1. Save optional group names in a separate table using the same transaction. A delete trigger prevents stale group names from attaching to reused slots, including when 0.1 replaces the session. Saving from an old build drops group metadata.
 - The Chromium process needs language preferences before initialization. Its early lookup uses a read-only SQLite connection and a small allowlist. The normal profile owner still initializes the schema. Workspaces share the same site data.
-- Automatic downloads use an exclusive staging directory on the selected local volume. Publish the file with a no-replace move. Check for collisions at completion. If a move is denied, keep the completed file accessible in the staging directory. Unknown extensions and unavailable destinations still require a dialog.
+- Automatic downloads use an exclusive staging directory on the selected local volume. Publish the file with a no-replace move. Check for collisions at completion. If a move is denied, keep the completed file accessible in the staging directory. Save the canonical folder selected by the user. Check for an exact match both at startup and before staging a file. A changed destination, an unavailable folder or an unknown extension requires a dialog.
 
 ## Verification and upgrades
 

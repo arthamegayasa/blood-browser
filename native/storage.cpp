@@ -277,12 +277,15 @@ bool Storage::SetSetting(const std::wstring& key, const std::wstring& value) noe
   });
 }
 
-bool Storage::SetSettings(const std::vector<std::pair<std::wstring, std::wstring>>& values) noexcept {
+bool Storage::SetSettings(const std::vector<std::pair<std::wstring, std::wstring>>& values,
+                          bool clearSession) noexcept {
   return Try([&] {
     if (!db_) Fail(nullptr);
     Transaction tx(db_);
     Statement insert(db_, kWriteSetting);
     for (const auto& [key, value] : values) insert.WritePair(key, value);
+    // A failed session cleanup must roll back the startup choice as well.
+    if (clearSession) Exec(db_, "DELETE FROM session");
     tx.Commit();
     return true;
   });
