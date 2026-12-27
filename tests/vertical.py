@@ -194,6 +194,22 @@ class VerticalTests(unittest.TestCase):
                 self.assertLess(bounds(app)[1], 38)
                 app.close()
 
+    def test_sidebar_keyboard_shortcut_works_in_both_presets(self):
+        with workload(1) as (folder, _):
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                for edge in (True, False):
+                    if not edge:
+                        settings(app)
+                        select(app, "Keyboard preset")
+                        leave_settings(app)
+                    shortcut(app, "B", alt=True)
+                    until(lambda: bounds(app)[0] < 300, timeout=2)
+                    self.assertLess(bounds(app)[1], 38)
+                    shortcut(app, "B", alt=True)
+                    until(lambda: bounds(app)[0] > 320, timeout=2)
+                app.close()
+
     def test_horizontal_toolbar_returns_to_saved_compact_layout(self):
         with workload(1) as (folder, _):
             with Browser("Blood", folder, []) as app:

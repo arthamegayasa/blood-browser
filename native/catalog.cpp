@@ -22,7 +22,7 @@ const std::vector<Setting>& Catalog() {
        L"Theme",
        L"Use Windows colors or choose a fixed appearance.",
        2,
-       {{0, L"Light"}, {1, L"Dark"}, {2, L"System"}}},
+       {{0, L"Light"}, {2, L"System"}, {1, L"Dark"}}},
       {Pref::Accent,
        Group::Appearance,
        Control::Accent,

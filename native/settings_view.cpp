@@ -12,8 +12,7 @@ void DrawLooks(Controls& u, int x, int y, int width, int height, int active) {
   const int card = std::min(154, (width - 48) / 3);
   const int h = height - 44;
   for (int i = 0; i < 3; ++i) {
-    const int value = std::array<int, 3>{0, 2, 1}[i];
-    Text label = Describe(Pref::Theme).choices[value].label;
+    const auto& [value, label] = Describe(Pref::Theme).choices[i];
     int at = x + 12 + (card + 12) * i;
     bool hot = u.HitArea(at - 4, y, card + 8, height, A::SelectTheme, value, label);
     int top = y + 10;

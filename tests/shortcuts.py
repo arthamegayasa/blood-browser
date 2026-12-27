@@ -11,7 +11,7 @@ import win32process
 from desktop import Browser, click, enter, ready, text, until, user, wait_title, workload
 
 
-def shortcut(app, key, shift=False, control=10, widget=None):
+def shortcut(app, key, shift=False, control=10, widget=None, *, ctrl=True, alt=False):
     def send():
         app.desktop.SetThreadDesktop()
         edit = widget or win32gui.GetDlgItem(app.window, control)
@@ -24,11 +24,14 @@ def shortcut(app, key, shift=False, control=10, widget=None):
         win32process.AttachThreadInput(current, target, True)
         try:
             state = (ctypes.c_ubyte * 256)()
-            state[win32con.VK_CONTROL] = 128
+            state[win32con.VK_CONTROL] = 128 if ctrl else 0
             state[win32con.VK_SHIFT] = 128 if shift else 0
+            state[win32con.VK_MENU] = 128 if alt else 0
             if not user.SetKeyboardState(state):
                 raise ctypes.WinError()
-            win32gui.SendMessageTimeout(edit, win32con.WM_KEYDOWN, ord(key), 0,
+            system_key = alt and not ctrl
+            message = win32con.WM_SYSKEYDOWN if system_key else win32con.WM_KEYDOWN
+            win32gui.SendMessageTimeout(edit, message, ord(key), (1 << 29) if system_key else 0,
                                         win32con.SMTO_ABORTIFHUNG, 2000)
         finally:
             user.SetKeyboardState((ctypes.c_ubyte * 256)())

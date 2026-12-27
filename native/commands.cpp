@@ -24,7 +24,12 @@ void Browser::Schedule(A action, int param) {
 bool Browser::Keys(int key, bool ctrl, bool shift, bool alt) {
   A cmd = A::None;
   const bool edge = prefs_.Get(Pref::EdgeKeys) != 0;
-  if (panel_ == P::Settings) return SettingsKey(key, ctrl, shift);
+  if (panel_ == P::Settings) {
+    if (!alt) return SettingsKey(key, ctrl, shift);
+    if (ctrl || key != VK_LEFT) return false;
+    SetPanel(P::None);
+    return true;
+  }
   if (alt && ctrl && key == 'B') cmd = A::ToggleSidebar;
   if (alt && ctrl && key == 'F') cmd = A::ShowFavorites;
   if (alt && !ctrl) {

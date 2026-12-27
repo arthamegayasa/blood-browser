@@ -98,12 +98,27 @@ class RuntimePreferences(unittest.TestCase):
                     app.close()
 
     def test_auto_download_uses_configured_folder_without_overwriting(self):
+        from settings import answer, dialog, leave_settings, select, settings
+
         with workload(1) as (folder, pages):
             destination = folder / "Saved articles"
             destination.mkdir()
             original = destination / SUGGESTED
             original.write_bytes(b"Existing notes")
-            seed(folder, downloadFolder=str(destination), askDownload=0, showDownloads=1)
+            # Select a real folder, then reopen the same profile to download.
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                settings(app)
+                select(app, "Download folder", win32con.VK_RETURN)
+                picker = dialog(app, "Download folder")
+                (path,) = until(lambda: descendants(app, picker, "Edit"))
+                win32gui.SendMessage(path, win32con.WM_SETTEXT, 0, str(destination))
+                self.assertEqual(edit_value(path), str(destination))
+                answer(picker, win32con.IDOK)
+                select(app, "Ask where to save")
+                select(app, "Open downloads when starting")
+                leave_settings(app)
+                app.close()
             pages.RequestHandlerClass = PausedDownload
             pages.release = threading.Event()
             pages.pages[f"/{pages.key}/0"] = link_page("Download test", 'href="payload"')

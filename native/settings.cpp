@@ -42,12 +42,15 @@ void Browser::SettingsRows() {
   auto& view = settings_;
   view.items.clear();
   view.query = ReadEdit(filter_);
-  // Prefer a label match over a reference in another option's help text.
+  // Exact names win over similar controls such as "Tracker filter button".
+  // Descriptions, sections and values follow all label matches.
   std::vector<Pref> secondary;
   for (const auto& item : Catalog()) {
     if (view.query.empty()) {
       if (item.group == view.group) view.items.push_back(item.id);
-    } else if (Contains(item.label, view.query))
+    } else if (CompareStringOrdinal(item.label, -1, view.query.c_str(), -1, TRUE) == CSTR_EQUAL)
+      view.items.insert(view.items.begin(), item.id);
+    else if (Contains(item.label, view.query))
       view.items.push_back(item.id);
     else if (Contains(item.description, view.query) || Contains(SectionName(item.group), view.query) ||
              std::any_of(item.choices.begin(), item.choices.end(),
@@ -189,14 +192,17 @@ void Browser::SelectSetting(Pref id, int step) {
     const auto& choices = item.choices;
     const auto current = prefs_.Get(id);
     if (step) {
-      auto found = std::find_if(choices.begin(), choices.end(),
-                                [&](auto& choice) { return choice.number >= current; });
+      // Visual order may differ from the numeric IDs of stored choices.
+      const auto found = std::find_if(choices.begin(), choices.end(),
+                                      [&](const auto& choice) { return choice.number == current; });
       const int size = static_cast<int>(choices.size());
-      const int index = static_cast<int>(found - choices.begin());
-      // A dragged sidebar or split divider may sit between two presets.
-      const int next = found != choices.end() && found->number == current
-                           ? (index + step + size) % size
-                           : std::clamp(index - (step < 0), 0, size - 1);
+      int next = (static_cast<int>(found - choices.begin()) + step + size) % size;
+      if (found == choices.end()) {
+        // A dragged sidebar or split divider may sit between two numeric presets.
+        const auto upper = std::find_if(choices.begin(), choices.end(),
+                                        [&](const auto& choice) { return choice.number > current; });
+        next = std::clamp(static_cast<int>(upper - choices.begin()) - (step < 0), 0, size - 1);
+      }
       Change(id, choices[next].number);
     } else {
       auto menu = CreatePopupMenu();

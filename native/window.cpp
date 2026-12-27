@@ -391,7 +391,8 @@ LRESULT CALLBACK Browser::EditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UI
   if (msg == WM_SYSKEYDOWN && app.Keys(static_cast<int>(wp), Down(VK_CONTROL), Down(VK_SHIFT), Down(VK_MENU)))
     return 0;
   if (msg == WM_KEYDOWN) {
-    if (app.panel_ == P::Settings && app.SettingsKey(static_cast<int>(wp), Down(VK_CONTROL), Down(VK_SHIFT)))
+    if (app.panel_ == P::Settings &&
+        app.Keys(static_cast<int>(wp), Down(VK_CONTROL), Down(VK_SHIFT), Down(VK_MENU)))
       return 0;
     if (hwnd == app.address_ && app.SuggestionKey(static_cast<int>(wp))) return 0;
     if (wp == VK_RETURN) {
@@ -502,8 +503,6 @@ LRESULT Browser::Message(UINT msg, WPARAM wp, LPARAM lp) {
       return 1;
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN:
-      if (panel_ == P::Settings && SettingsKey(static_cast<int>(wp), Down(VK_CONTROL), Down(VK_SHIFT)))
-        return 0;
       if (Keys(static_cast<int>(wp), Down(VK_CONTROL), Down(VK_SHIFT), Down(VK_MENU))) return 0;
       break;
     case WM_CTLCOLORSTATIC:

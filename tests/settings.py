@@ -79,6 +79,49 @@ class SettingsTests(unittest.TestCase):
                 wait_title(app, "Workspace 0")
                 app.close()
 
+    def test_alt_left_returns_to_browsing_without_changing_selected_setting(self):
+        with workload(1) as (folder, pages):
+            with Browser("Blood", folder, pages.urls) as app:
+                ready(app)
+                wait_title(app, "Workspace 0")
+                search = settings(app)
+                win32gui.SendMessage(search, win32con.WM_SETTEXT, 0, "Save browsing history")
+                key(search, win32con.VK_DOWN)
+                shortcut(app, chr(win32con.VK_LEFT), widget=app.window, ctrl=False, alt=True)
+                self.assertEqual(saved(folder).get("history", "1"), "1")
+                until(lambda: not win32gui.IsWindowVisible(search), timeout=2)
+                wait_title(app, "Workspace 0")
+                app.close()
+
+    def test_exact_search_prefers_the_privacy_setting_over_the_toolbar_button(self):
+        with workload(1) as (folder, _):
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                settings(app)
+                select(app, "tracker FILTER")
+                prefs = saved(folder)
+                self.assertEqual(prefs.get("shield", "0"), "1")
+                self.assertEqual(prefs.get("shieldButton", "1"), "1")
+                select(app, "Tracker filter button")
+                prefs = saved(folder)
+                self.assertEqual(prefs["shield"], "1")
+                self.assertEqual(prefs["shieldButton"], "0")
+                app.close()
+
+    def test_theme_keys_follow_the_light_system_dark_card_order(self):
+        with workload(1) as (folder, _):
+            with Browser("Blood", folder, []) as app:
+                ready(app)
+                settings(app)
+                # The initial System selection sits between Light and Dark.
+                select(app, "Theme", win32con.VK_RIGHT)
+                self.assertEqual(saved(folder)["theme"], "1")
+                key(app.window, win32con.VK_LEFT)
+                self.assertEqual(saved(folder)["theme"], "2")
+                key(app.window, win32con.VK_LEFT)
+                self.assertEqual(saved(folder)["theme"], "0")
+                app.close()
+
     def test_change_layout_and_preset_then_reset_without_losing_web_data(self):
         from vertical import bounds
 
