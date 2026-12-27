@@ -8,6 +8,8 @@
 
 namespace blood {
 namespace {
+bool InputPending() { return (HIWORD(GetQueueStatus(QS_INPUT)) & QS_INPUT) != 0; }
+
 double ZoomLevel(int percent) { return std::log(percent / 100.0) / std::log(1.2); }
 
 void ApplyProfilePreferences(const Preferences& prefs) {
@@ -150,39 +152,81 @@ void Browser::StartTabs(const Launch& launch) {
   // A 0.1 session can have reopened pins after ordinary tabs. Bind launch
   // decisions to IDs before restoring the visible and keyboard order.
   if (restoredCount) OrderPins();
-  Activate(selected, false);
+  SelectTab(selected);
   ScheduleStartup();
-  if (Active()->page.url.empty()) SetFocus(search_);
+}
+
+std::vector<int> Browser::WaitingTabs() const {
+  std::vector<int> waiting;
+  const int space = Workspace();
+  for (const auto& t : tabs_) {
+    if (t->page.workspace != space || t->web || t->creating || t->closing || t->attachment ||
+        t->page.url.empty() || !t->error.empty())
+      continue;
+    if (std::find(startup_.begin(), startup_.end(), t->id) == startup_.end()) waiting.push_back(t->id);
+  }
+  return waiting;
 }
 
 void Browser::ScheduleStartup() {
   if (!startup_.empty()) {
-    launchTime_ = GetTickCount64();
-    // Coalesce renderer starts into short batches instead of creating a
-    // replacement renderer in every navigation callback.
-    SetTimer(window_, kDrain, 25, nullptr);
+    lastLaunchPaint_ = launchTime_ = GetTickCount64();
+    // Record the requested URLs on the first drain, before starting the
+    // background requests. Keep synchronous disk work out of window creation.
+    if (saveDue_) saveDue_ = launchTime_;
+    // The timer also handles slow sites, failed views and memory pressure.
+    SetTimer(window_, kDrain, 16, nullptr);
   }
+}
+
+void Browser::QueueStartupBatch() {
+  if (!shuttingDown_ && !startup_.empty() && !batchQueued_ && !InputPending())
+    batchQueued_ = PostMessageW(window_, kContinueLaunch, 0, 0) != FALSE;
+}
+
+void Browser::ReleaseStartupSlot(Tab& tab) {
+  if (!tab.awaitingCommit) return;
+  tab.awaitingCommit = false;
+  QueueStartupBatch();
 }
 
 void Browser::DrainStartup() {
   if (shuttingDown_ || startup_.empty()) return;
+  // Posted work can starve WM_TIMER and WM_PAINT during long bursts.
+  const auto now = GetTickCount64();
+  if (saveDue_ && now >= saveDue_) Save();
+  if (now - lastLaunchPaint_ >= 125) {
+    lastLaunchPaint_ = now;
+    UpdateWindow(window_);
+  }
+  if (InputPending()) return;
   uint32_t busy = 0;
   for (const auto& tab : tabs_) {
-    if (tab->loading && !Visible(tab->id)) ++busy;
+    if (tab->awaitingCommit && tab->loading && !tab->closing && !Visible(tab->id)) ++busy;
   }
   MEMORYSTATUSEX status{};
   status.dwLength = sizeof(status);
-  GlobalMemoryStatusEx(&status);
-  auto slots = bb_background_budget(GetTickCount64() - launchTime_, Active() && !Active()->loading, busy,
-                                    status.dwMemoryLoad);
-  while (slots && !startup_.empty()) {
+  const auto pressure = GlobalMemoryStatusEx(&status) ? status.dwMemoryLoad : 100;
+  const auto front = Active();
+  auto slots = bb_background_budget(GetTickCount64() - launchTime_, front && !front->loading, busy, pressure,
+                                    GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
+  // Attaching a view is synchronous. Keep turns small until the foreground
+  // document is ready, then overlap more work between input and CEF events.
+  int batch = front && front->loading ? 3 : 6;
+  while (slots && batch && !startup_.empty()) {
     auto t = Get(startup_.front());
     startup_.pop_front();
     if (!t || t->web || t->creating || t->closing) continue;
+    t->awaitingCommit = true;
     Load(*t);
+    --batch;
     --slots;
+    if (InputPending() || GetTickCount64() - now >= 48) break;
   }
-  if (startup_.empty()) KillTimer(window_, kDrain);
+  if (startup_.empty())
+    KillTimer(window_, kDrain);
+  else if (slots)
+    QueueStartupBatch();
 }
 
 void Browser::Relaunch(const std::vector<Text>& urls) {
@@ -258,22 +302,14 @@ void Browser::Load(Tab& t) {
       spare_->error.empty()) {
     *spareKey_ = t.id;
     t.web = spare_->web;
+    t.view = spare_->view;
     t.loading = true;
     spare_.reset();
     spareKey_.reset();
+    LayoutPages();
     t.web->GetMainFrame()->LoadURL(t.page.url);
-    LayoutPage(t);
     return;
   }
-  const auto area = PageRect(t.id);
-  CefWindowInfo info;
-  info.SetAsChild(window_, CefRect(area.left, area.top, area.right - area.left, area.bottom - area.top));
-
-  if (!Visible(t.id)) {
-    info.ex_style |= WS_EX_NOACTIVATE;
-    info.bounds.x = -20000;
-  }
-  info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
   CefBrowserSettings settings;
   settings.background_color = dark_ ? CefColorSetARGB(255, 24, 24, 28) : CefColorSetARGB(255, 255, 255, 255);
   settings.default_font_size = prefs_.Get(Pref::FontSize);
@@ -282,16 +318,18 @@ void Browser::Load(Tab& t) {
   if (!prefs_.Get(Pref::Javascript)) settings.javascript = STATE_DISABLED;
   t.creating = t.loading = true;
   auto key = t.id == kSpare ? spareKey_ : std::make_shared<int>(t.id);
-  if (!CefBrowserHost::CreateBrowser(info, MakeClient(*this, key), t.page.url, settings, nullptr, nullptr)) {
+  if (!CreatePage(t, MakeClient(*this, key), settings)) {
     t.creating = t.loading = false;
     t.error = L"The web engine could not start this page";
+    ReleaseStartupSlot(t);
+    LayoutPages();
     Redraw();
   }
 }
 
-void Browser::Activate(int id, bool focus) {
+Tab* Browser::SelectTab(int id) {
   auto t = Get(id);
-  if (!t || t->closing || shuttingDown_) return;
+  if (!t || t->closing || shuttingDown_) return nullptr;
   if (finding_) SetFind(false);
   if (auto old = Active(); old && old != t) {
     old->idleSince = GetTickCount64();
@@ -310,9 +348,15 @@ void Browser::Activate(int id, bool focus) {
   SetCaption();
   Layout();
   PositionTabs();
-  Load(*t);
-  if (focus) FocusPage();
   SaveSoon();
+  return t;
+}
+
+void Browser::Activate(int id) {
+  if (auto t = SelectTab(id)) {
+    Load(*t);
+    FocusPage();
+  }
 }
 
 void Browser::SwitchSpace(int space) {
@@ -385,8 +429,13 @@ void Browser::AddressChanged(int id, const Text& url) {
 void Browser::Loaded(int id) {
   auto t = Get(id);
   if (t && !shuttingDown_ && !t->closing && t->error.empty() && WebUrl(t->page.url)) {
-    if (t->committed && prefs_.Get(Pref::History) && !store_.Visit({t->page.url, DisplayName(t->page)}))
-      Notify(L"Could not save history");
+    if (t->committed && prefs_.Get(Pref::History)) {
+      const bool background = !Visible(id);
+      if (!store_.Visit({t->page.url, DisplayName(t->page)}, background))
+        Notify(L"Could not save history");
+      else if (background)
+        SaveSoon();
+    }
     t->committed = false;
     // Let the active page paint before starting a spare renderer.
     if (Visible(id)) {
@@ -414,6 +463,10 @@ void Browser::PrepareRenderer() {
     spare_ = std::make_unique<Tab>(kSpare, SessionTab{L"about:blank", {}});
     spareKey_ = std::make_shared<int>(kSpare);
     Load(*spare_);
+    if (spare_ && !spare_->web && !spare_->creating) {
+      spare_.reset();
+      spareKey_.reset();
+    }
   }
 }
 
@@ -451,17 +504,18 @@ void Browser::Focused(int id) {
 }
 
 void Browser::SaveSoon() {
-  if (shuttingDown_ || dirty_) return;
-  dirty_ = true;
-  SetTimer(window_, kSave, 250, nullptr);
+  if (shuttingDown_ || saveDue_) return;
+  constexpr UINT delay = 250;
+  saveDue_ = GetTickCount64() + delay;
+  SetTimer(window_, kSave, delay, nullptr);
 }
 
 bool Browser::Save() {
   KillTimer(window_, kSave);
-  dirty_ = false;
-  if (!sessionReadable_) return false;
+  saveDue_ = 0;
   Session session;
-  if (restoring_) {
+  if (sessionReadable_ && restoring_) {
+    session.tabs.reserve(tabs_.size());
     for (auto& t : tabs_) {
       if (t->id == active_) session.active = static_cast<int>(session.tabs.size());
       // A direct download is not a document. Do not repeat it on restart.
@@ -471,9 +525,11 @@ bool Browser::Save() {
         session.tabs.push_back(t->page);
     }
   }
-  if (store_.SaveSession(session)) return true;
-  Notify(L"Could not save your session");
-  return false;
+  const bool sessionSaved = sessionReadable_ && store_.SaveSession(session);
+  const bool historySaved = store_.FlushVisits();
+  if (!historySaved) Notify(L"Could not save history");
+  if (sessionReadable_ && !sessionSaved) Notify(L"Could not save your session");
+  return sessionSaved && historySaved;
 }
 
 void Browser::RequestClose(int id) {
@@ -550,7 +606,7 @@ void Browser::Exit() {
   if (Downloading() && MessageBoxW(window_, L"Closing Blood will stop active downloads. Close anyway?",
                                    L"Downloads in progress", MB_YESNO | MB_DEFBUTTON2) != IDYES)
     return;
-  if (!Save() && MessageBoxW(window_, L"The current session could not be saved. Close anyway?",
+  if (!Save() && MessageBoxW(window_, L"Some browsing data could not be saved. Close anyway?",
                              L"Session not saved", MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES)
     return;
   shuttingDown_ = true;
@@ -580,6 +636,7 @@ void Browser::ContinueExit() {
     return;
   }
   downloads_.clear();
+  CloseSurfaces();
   DestroyWindow(window_);
 }
 

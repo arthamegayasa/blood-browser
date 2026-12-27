@@ -49,13 +49,33 @@ test "an explicit sleep delay is honored under pressure and never overrides prot
 }
 
 test "launch favors the first page but drains the queue behind slow sites" {
-    assert background_budget(0, false, 0, 40) == 0
-    assert background_budget(750, false, 0, 40) > 0
-    assert background_budget(150, true, 0, 40) == 6
-    assert background_budget(160, true, 5, 40) == 1
-    assert background_budget(200, true, 6, 40) == 0
-    assert background_budget(300, true, 0, 86) == 1
-    assert background_budget(900, true, 5, 92) == 0
+    assert background_budget(0, false, 0, 40, 4) == 0
+    assert background_budget(750, false, 0, 40, 4) > 0
+    assert background_budget(150, true, 0, 40, 4) == 6
+    assert background_budget(160, true, 5, 40, 4) == 1
+    assert background_budget(200, true, 6, 40, 4) == 0
+    assert background_budget(300, true, 0, 86, 4) == 1
+    assert background_budget(900, true, 5, 92, 4) == 0
+}
+
+test "independent links get a short head start behind a slow front page" {
+    let start = background_budget(120, false, 0, 40, 4)
+    assert start > 0
+    assert start < background_budget(750, true, 0, 40, 4)
+    assert background_budget(120, false, start, 40, 4) == 0
+    assert background_budget(120, false, 0, 90, 4) == 0
+}
+
+test "larger machines can overlap navigations without unbounded starts" {
+    let initial = background_budget(60, false, 0, 40, 16)
+    let steady = background_budget(200, true, 0, 40, 16)
+    assert initial > 0 && initial < steady
+    assert steady > background_budget(200, true, 0, 40, 4)
+    assert background_budget(800, false, steady - 1, 40, 16) == 1
+    assert background_budget(800, true, steady, 40, 16) == 0
+    assert background_budget(800, true, 0, 40, 128) == steady
+    assert background_budget(800, true, 0, 82, 16) <= 6
+    assert background_budget(800, true, 0, 85, 16) == 1
 }
 
 test "renderer budget keeps parallelism and bounds same-site duplication" {

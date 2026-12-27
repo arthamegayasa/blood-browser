@@ -125,21 +125,48 @@ pub fn address(input: [u8], engine: u32, mut output: [u8]) -> u64 {
     url.len()
 }
 
-priv fn match_rank(needle: str, title: str, url: str) -> u32 {
-    if needle.is_empty() { return 5 }
-    let term = std.text.lower(needle)
-    let name = std.text.lower(title)
-    if name == term { return 1 }
-    if name.starts_with(term) { return 2 }
-    if name.contains(term) { return 3 }
-    if std.text.lower(url).contains(term) { return 4 }
-    0
+// Scan for one byte of the ASCII query, then verify the full candidate.
+// A miss returns text.len(), beyond the last possible start.
+priv fn ascii_find(text: [u8], term: str, pivot: u64) -> u64 {
+    if pivot >= term.len() || term.len() > text.len() { return text.len() }
+    let limit = text.len() - term.len() + pivot + 1
+    let lower = std.text.ascii_lower(term.byte(pivot))
+    let upper = std.text.ascii_upper(term.byte(pivot))
+    loop (from: u64 = pivot, attempts: u64 = 1) {
+        let hit = std.bytes.find_byte2(text, from, limit, lower, upper)
+        if hit == limit { break text.len() }
+        let start = hit - pivot
+        if std.bytes.eq_ignore_ascii_case(text, start, start + term.len(), term) { break start }
+        // Switch to the standard search when the selected byte is too frequent.
+        if attempts == 8 {
+            let name = std.text.from_utf8_slice(text) ?? ""
+            break std.text.lower(name).find(std.text.lower(term)) ?? text.len()
+        } else { continue(hit + 1, attempts + 1) }
+    }
 }
 
 @export("bb_rank")
 pub fn rank(needle: [u8], title: [u8], url: [u8]) -> u32 {
     let query = std.text.from_utf8_slice(needle) ?? ""
-    let label = std.text.from_utf8_slice(title) ?? ""
+    if query.is_empty() { return 5 }
+    if std.text.is_ascii(query) && std.bytes.is_ascii(title) && std.bytes.is_ascii(url) {
+        let (pivot, _) = if needle.len() > 1 {
+            std.bytes.find_pair_offsets(needle)
+        } else { (0u64, 0u64) }
+        let start = ascii_find(title, query, pivot)
+        if start < title.len() {
+            if title.len() == query.len() { return 1 }
+            return if start == 0 { 2 } else { 3 }
+        }
+        return if ascii_find(url, query, pivot) < url.len() { 4 } else { 0 }
+    }
+
+    let term = std.text.lower(query)
+    let name = std.text.lower(std.text.from_utf8_slice(title) ?? "")
+    if name == term { return 1 }
+    if name.starts_with(term) { return 2 }
+    if name.contains(term) { return 3 }
     let href = std.text.from_utf8_slice(url) ?? ""
-    match_rank(query, label, href)
+    if std.text.lower(href).contains(term) { return 4 }
+    0
 }

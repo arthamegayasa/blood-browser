@@ -1,0 +1,108 @@
+{
+  "version": "0.2.0.0",
+  "query": "research",
+  "count": 5000,
+  "runs": [
+    {
+      "machine_cpu_before_pct": 24.1,
+      "preflight_samples": 2,
+      "open_ms": 22.32,
+      "keystrokes_ms": [
+        23.89,
+        21.06,
+        12.7,
+        14.37,
+        12.62,
+        16.81,
+        12.53,
+        11.75
+      ],
+      "median_ms": 13.54,
+      "slowest_ms": 23.89,
+      "selected": 0
+    },
+    {
+      "machine_cpu_before_pct": 9.15,
+      "preflight_samples": 1,
+      "open_ms": 22.65,
+      "keystrokes_ms": [
+        16.72,
+        25.14,
+        14.14,
+        13.19,
+        14.32,
+        13.55,
+        13.08,
+        13.14
+      ],
+      "median_ms": 13.85,
+      "slowest_ms": 25.14,
+      "selected": 0
+    },
+    {
+      "machine_cpu_before_pct": 3.26,
+      "preflight_samples": 1,
+      "open_ms": 22.38,
+      "keystrokes_ms": [
+        17.59,
+        15.58,
+        12.71,
+        11.35,
+        11.47,
+        12.24,
+        12.81,
+        12.91
+      ],
+      "median_ms": 12.76,
+      "slowest_ms": 17.59,
+      "selected": 0
+    },
+    {
+      "machine_cpu_before_pct": 3.62,
+      "preflight_samples": 1,
+      "open_ms": 21.76,
+      "keystrokes_ms": [
+        17.59,
+        16.35,
+        11.47,
+        13.69,
+        12.24,
+        12.2,
+        11.85,
+        12.01
+      ],
+      "median_ms": 12.22,
+      "slowest_ms": 17.59,
+      "selected": 0
+    },
+    {
+      "machine_cpu_before_pct": 1.08,
+      "preflight_samples": 1,
+      "open_ms": 23.17,
+      "keystrokes_ms": [
+        21.62,
+        15.44,
+        13.12,
+        12.94,
+        11.07,
+        12.21,
+        12.65,
+        12.82
+      ],
+      "median_ms": 12.88,
+      "slowest_ms": 21.62,
+      "selected": 0
+    }
+  ],
+  "cef_version": "156.0.35.0",
+  "blood_dll_sha256": {
+    "Blood.dll": "fe1cbf2c006b009ad170595c146fd9f03cd7c8cc998f35a75ababb9ac8b36166",
+    "pulse.dll": "67d1e3dba83cc99a29cead62d18c83341959d25e91216f2eca44256b798ae3b0"
+  },
+  "medians": {
+    "open_ms": 22.38,
+    "median_ms": 12.88,
+    "slowest_ms": 21.62
+  },
+  "complete": true
+}

@@ -7,6 +7,7 @@
 
 namespace blood {
 namespace {
+constexpr char kWriteVisit[] = "INSERT OR REPLACE INTO history(url,title) VALUES(?,?)";
 constexpr char kWriteSetting[] = "INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)";
 
 struct StorageError {
@@ -72,6 +73,11 @@ class Statement {
     Write();
   }
   int Number(int index) const { return sqlite3_column_int(stmt_, index); }
+  std::string Utf8(int index) const {
+    const auto* bytes = reinterpret_cast<const char*>(sqlite3_column_text(stmt_, index));
+    if (!bytes) Fail(db_);
+    return {bytes, static_cast<size_t>(sqlite3_column_bytes(stmt_, index))};
+  }
   std::wstring Text(int index) const {
     const auto* text = static_cast<const wchar_t*>(sqlite3_column_text16(stmt_, index));
     if (!text) Fail(db_);
@@ -87,6 +93,11 @@ void WriteLink(sqlite3* db, const char* sql, const Link& link) {
   if (link.url.empty()) throw StorageError{L"URL required"};
   Statement statement(db, sql);
   statement.WritePair(link.url, link.title);
+}
+
+void WriteVisits(sqlite3* db, const std::vector<Link>& visits) {
+  Statement insert(db, kWriteVisit);
+  for (const auto& link : visits) insert.WritePair(link.url, link.title);
 }
 
 std::vector<Link> ReadLinks(sqlite3* db, const char* sql, int limit) {
@@ -116,7 +127,10 @@ auto Storage::Try(F action) noexcept -> decltype(action()) {
   return {};
 }
 
-Storage::~Storage() { sqlite3_close_v2(db_); }
+Storage::~Storage() {
+  FlushVisits();
+  sqlite3_close_v2(db_);
+}
 
 std::wstring Storage::Error() const noexcept {
   try {
@@ -127,6 +141,7 @@ std::wstring Storage::Error() const noexcept {
 }
 
 bool Storage::Open(const std::filesystem::path& profile_dir) noexcept {
+  if (!FlushVisits()) return false;
   sqlite3_close_v2(std::exchange(db_, nullptr));
   const bool ok = Try([&] {
     if (!profile_dir.is_absolute() || profile_dir.native().find(L'\0') != std::wstring::npos)
@@ -164,6 +179,13 @@ bool Storage::Open(const std::filesystem::path& profile_dir) noexcept {
 }
 
 bool Storage::SaveSession(const Session& session) noexcept {
+  // Share one durable commit in the common case. A failed history batch
+  // remains queued and must never prevent saving the open tabs.
+  if (!pendingVisits_.empty() && WriteSession(session, true)) return true;
+  return WriteSession(session, false);
+}
+
+bool Storage::WriteSession(const Session& session, bool includeVisits) noexcept {
   return Try([&] {
     if (!db_) Fail(nullptr);
     if (session.active < 0 || session.tabs.size() > std::numeric_limits<int>::max() ||
@@ -171,11 +193,21 @@ bool Storage::SaveSession(const Session& session) noexcept {
                               : static_cast<size_t>(session.active) >= session.tabs.size()))
       throw StorageError{L"Invalid active tab"};
     Transaction tx(db_);
-    Exec(db_, "DELETE FROM session");
+    // Slots are stable across ordinary tab switches. Updating just the two
+    // active markers avoids rewriting every URL and group on each checkpoint.
+    Statement trim(db_, "DELETE FROM session WHERE slot<0 OR slot>=?");
+    trim.Bind(1, static_cast<int>(session.tabs.size()));
+    trim.Write();
     Statement insert(db_,
-                     "INSERT INTO session(slot,url,title,pinned,workspace,active)"
-                     " VALUES(?,?,?,?,?,?)");
-    Statement group(db_, "INSERT INTO session_groups(slot,name) VALUES(?,?)");
+                     "INSERT INTO session(slot,url,title,pinned,workspace,active) VALUES(?,?,?,?,?,?)"
+                     " ON CONFLICT(slot) DO UPDATE SET url=excluded.url,title=excluded.title,"
+                     " pinned=excluded.pinned,workspace=excluded.workspace,active=excluded.active"
+                     " WHERE url!=excluded.url OR title!=excluded.title OR pinned!=excluded.pinned"
+                     " OR workspace!=excluded.workspace OR active!=excluded.active");
+    Statement group(db_,
+                    "INSERT INTO session_groups(slot,name) VALUES(?,?)"
+                    " ON CONFLICT(slot) DO UPDATE SET name=excluded.name WHERE name!=excluded.name");
+    Statement ungroup(db_, "DELETE FROM session_groups WHERE slot=?");
     int slot = 0;
     for (const auto& tab : session.tabs) {
       insert.Bind(1, slot);
@@ -189,10 +221,15 @@ bool Storage::SaveSession(const Session& session) noexcept {
         group.Bind(1, slot);
         group.Bind(2, tab.group);
         group.Write();
+      } else {
+        ungroup.Bind(1, slot);
+        ungroup.Write();
       }
       ++slot;
     }
+    if (includeVisits) WriteVisits(db_, pendingVisits_);
     tx.Commit();
+    if (includeVisits) pendingVisits_.clear();
     return true;
   });
 }
@@ -243,10 +280,30 @@ std::vector<Link> Storage::Bookmarks(int limit) noexcept {
   });
 }
 
-bool Storage::Visit(const Link& link) noexcept {
+bool Storage::Visit(const Link& link, bool defer) noexcept {
+  // Bound queued data, including on repeated disk failures. Write unusually
+  // large entries individually so a SQLite size error cannot block a batch.
+  const bool queue = defer && link.url.size() + link.title.size() <= 65536;
+  if ((!queue || pendingVisits_.size() >= 64) && !FlushVisits()) return false;
   return Try([&] {
     if (!db_) Fail(nullptr);
-    WriteLink(db_, "INSERT OR REPLACE INTO history(url,title) VALUES(?,?)", link);
+    if (queue) {
+      if (link.url.empty()) throw StorageError{L"URL required"};
+      pendingVisits_.push_back(link);
+    } else {
+      WriteLink(db_, kWriteVisit, link);
+    }
+    return true;
+  });
+}
+
+bool Storage::FlushVisits() noexcept {
+  if (pendingVisits_.empty()) return true;
+  return Try([&] {
+    Transaction tx(db_);
+    WriteVisits(db_, pendingVisits_);
+    tx.Commit();
+    pendingVisits_.clear();
     return true;
   });
 }
@@ -254,7 +311,21 @@ bool Storage::Visit(const Link& link) noexcept {
 std::vector<Link> Storage::History(int limit) noexcept {
   return Try([&] {
     if (!db_) Fail(nullptr);
+    // WAL readers can still see committed rows if another writer blocks the
+    // flush. Preserve the error and pending entries for a later retry.
+    FlushVisits();
     return ReadLinks(db_, "SELECT url,title FROM history ORDER BY rowid DESC LIMIT ?", limit);
+  });
+}
+
+std::vector<SearchLink> Storage::SearchHistory() noexcept {
+  return Try([&] {
+    if (!db_) Fail(nullptr);
+    FlushVisits();
+    Statement query(db_, "SELECT url,title FROM history ORDER BY rowid DESC LIMIT 5000");
+    std::vector<SearchLink> snapshot;
+    while (query.Row()) snapshot.push_back({query.Utf8(0), query.Utf8(1)});
+    return snapshot;
   });
 }
 
@@ -262,6 +333,7 @@ bool Storage::ClearHistory() noexcept {
   return Try([&] {
     if (!db_) Fail(nullptr);
     Exec(db_, "DELETE FROM history");
+    pendingVisits_.clear();
     // Truncate stale WAL frames where possible, without requiring other readers to close.
     sqlite3_wal_checkpoint_v2(db_, "main", SQLITE_CHECKPOINT_TRUNCATE, nullptr, nullptr);
     return true;

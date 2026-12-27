@@ -56,13 +56,20 @@ pub fn can_sleep(idle_ms: u64, memory_load: u32, protected_flags: u32, mode: u32
     idle_ms >= delay
 }
 
-// Honor every explicitly opened link, without making page one compete with
-// a burst of background renderer creation. A slow first site must not stall
-// the queue indefinitely. Under memory pressure only start one at a time.
+// Only explicit opens can use this queue. Protect the first paint, then
+// overlap independent main-frame navigations as CPU and memory allow.
+// The host also yields between small batches of synchronous view creation.
 @export("bb_background_budget")
-pub fn background_budget(elapsed_ms: u64, first_ready: bool, in_flight: u32, memory_load: u32) -> u32 {
-    if !first_ready && elapsed_ms < 600 { return 0 }
-    let limit: u32 = if memory_load >= 85 { 1 } else { 6 }
+pub fn background_budget(elapsed_ms: u64, first_ready: bool, in_flight: u32, memory_load: u32, threads: u32) -> u32 {
+    if !first_ready && elapsed_ms < 16 { return 0 }
+    if memory_load >= 85 {
+        if !first_ready && elapsed_ms < 600 { return 0 }
+        return if in_flight == 0 { 1 } else { 0 }
+    }
+    let limited = threads <= 4 || memory_load >= 80
+    let limit: u32 = if !first_ready && elapsed_ms < 180 {
+        if limited || threads < 12 { 2 } else { 6 }
+    } else if limited { 6 } else if threads >= 16 { 24 } else { threads + threads / 2 }
     if in_flight >= limit { 0 } else { limit - in_flight }
 }
 

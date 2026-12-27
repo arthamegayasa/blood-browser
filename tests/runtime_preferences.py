@@ -12,7 +12,7 @@ from desktop import Browser, click, enter, ready, text, title, until, user, wait
 from compare import Handler, WORK
 from downloads import (AttachmentHandler, PAYLOAD, SUGGESTED, click_link, descendants,
                        edit_value, link_page, save_dialog)
-from lifecycle import lifecycle_page
+from lifecycle import lifecycle_page, observe_freeze
 from shortcuts import shortcut
 
 
@@ -59,6 +59,7 @@ class RuntimePreferences(unittest.TestCase):
             seed(folder, keepAwake="127.0.0.2", edgeKeys=0)
             for index, label in enumerate(("Active", "Protected", "Inactive")):
                 pages.pages[f"/{pages.key}/{index}"] = lifecycle_page(label)
+            frozen = observe_freeze(pages, 2)
             with Browser("Blood", folder, pages.urls) as app:
                 ready(app)
                 pages.wait_all()
@@ -70,9 +71,9 @@ class RuntimePreferences(unittest.TestCase):
                 until(lambda: not win32gui.IsWindowVisible(field))
                 scale = user.GetDpiForWindow(int(app.window)) / 96
                 width = win32gui.GetClientRect(app.window)[2] / scale
-                time.sleep(.2)  # Wait for the Performance panel to paint its rows.
+                win32gui.UpdateWindow(app.window)
                 click(app, width - 155, 195)
-                time.sleep(.7)  # Wait for the media probes and freeze events.
+                self.assertTrue(frozen.wait(8), "Inactive page did not freeze")
                 app.next_tab()
                 wait_title(app, "Protected 0/0")
                 app.next_tab()
@@ -170,6 +171,44 @@ class RuntimePreferences(unittest.TestCase):
                     enter(app, 12, "Cancel")
                     until(lambda: not any(destination.iterdir()),
                           message="Cancellation left download data behind")
+                finally:
+                    pages.release.set()
+                app.close()
+
+    def test_cancel_retries_after_the_temporary_download_directory_is_unlocked(self):
+        import win32file
+
+        with workload(1) as (folder, pages):
+            destination = folder / "Saved articles"
+            destination.mkdir()
+            seed(folder, downloadFolder=str(destination), askDownload=0, showDownloads=1)
+            pages.RequestHandlerClass = PausedDownload
+            pages.release = threading.Event()
+            pages.pages[f"/{pages.key}/0"] = link_page("Download test", 'href="payload"')
+            with Browser("Blood", folder, pages.urls) as app:
+                ready(app)
+                wait_title(app, "Download test")
+                click_link(app)
+                try:
+                    stage = until(lambda: next(destination.glob("Blood-*"), None))
+                    until(lambda: any(stage.iterdir()), message="No partial file")
+                    # Hold the directory open without delete sharing. Chromium
+                    # can still remove its partial file after cancellation.
+                    handle = win32file.CreateFile(
+                        str(stage), win32con.GENERIC_READ, win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE,
+                        None, win32con.OPEN_EXISTING, win32con.FILE_FLAG_BACKUP_SEMANTICS, None)
+                    try:
+                        enter(app, 12, "Cancel")
+                        until(lambda: not any(stage.iterdir()), message="Download was not cancelled")
+                        self.assertTrue(stage.is_dir())
+                        marker = stage / "unrelated.txt"
+                        marker.write_bytes(b"keep me")
+                    finally:
+                        handle.Close()
+                    time.sleep(.45)  # Span the first two cleanup attempts.
+                    self.assertEqual(marker.read_bytes(), b"keep me")
+                    marker.unlink()
+                    until(lambda: not stage.exists(), message="Empty staging folder remained after unlock")
                 finally:
                     pages.release.set()
                 app.close()

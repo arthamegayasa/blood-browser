@@ -1,0 +1,215 @@
+{
+  "settings": {
+    "viewport": [
+      1040,
+      612
+    ],
+    "browsers": [
+      "Blood"
+    ],
+    "trials": 6,
+    "tabs": 100,
+    "sites": 1,
+    "skip_single": false,
+    "launch_switch": true,
+    "settle": 4,
+    "seconds": 5
+  },
+  "windows": "10.0.26300",
+  "logical_cpus": 16,
+  "fixture_sha256": "5aae950b87179ef5a0a5f6c35c541bd5a55c735dc52778616ed314c5755c61fd",
+  "builds": {
+    "Blood": "0.2.0.0"
+  },
+  "runs": [
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1730,
+        909
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 1,
+      "first_visible_ms": 629.73,
+      "input_after_first_ms": 120.18,
+      "launch_switch_ms": 113.9,
+      "second_visible_ms": 863.81,
+      "all_initialized_ms": 3951.88,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 13.6,
+      "preflight_samples": 1,
+      "trial": 1
+    },
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1730,
+        909
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 1,
+      "first_visible_ms": 611.23,
+      "input_after_first_ms": 120.27,
+      "launch_switch_ms": 112.4,
+      "second_visible_ms": 843.9,
+      "all_initialized_ms": 3880.29,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 12.97,
+      "preflight_samples": 1,
+      "trial": 2
+    },
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1730,
+        909
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 1,
+      "first_visible_ms": 619.31,
+      "input_after_first_ms": 120.61,
+      "launch_switch_ms": 142.45,
+      "second_visible_ms": 882.37,
+      "all_initialized_ms": 4443.67,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 24.28,
+      "preflight_samples": 1,
+      "trial": 3
+    },
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1730,
+        909
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 2,
+      "first_visible_ms": 626.47,
+      "input_after_first_ms": 120.23,
+      "launch_switch_ms": 144.87,
+      "second_visible_ms": 891.57,
+      "all_initialized_ms": 4033.9,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 12.9,
+      "preflight_samples": 1,
+      "trial": 4
+    },
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1730,
+        909
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 1,
+      "first_visible_ms": 622.05,
+      "input_after_first_ms": 120.42,
+      "launch_switch_ms": 109.22,
+      "second_visible_ms": 851.69,
+      "all_initialized_ms": 3918.55,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 15.01,
+      "preflight_samples": 1,
+      "trial": 5
+    },
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1730,
+        909
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 1,
+      "first_visible_ms": 617.18,
+      "input_after_first_ms": 120.19,
+      "launch_switch_ms": 171.28,
+      "second_visible_ms": 908.65,
+      "all_initialized_ms": 4101.09,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 5.57,
+      "preflight_samples": 1,
+      "trial": 6
+    }
+  ],
+  "cef_version": "156.0.35.0",
+  "blood_dll_sha256": {
+    "Blood.dll": "fe1cbf2c006b009ad170595c146fd9f03cd7c8cc998f35a75ababb9ac8b36166",
+    "pulse.dll": "67d1e3dba83cc99a29cead62d18c83341959d25e91216f2eca44256b798ae3b0"
+  },
+  "calibration": {
+    "Blood": [
+      [
+        1730,
+        909
+      ],
+      1.375
+    ]
+  },
+  "medians": [
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "samples": 6,
+      "loaded_range": [
+        1,
+        2
+      ],
+      "first_visible_ms": 620.68,
+      "all_initialized_ms": 3992.89,
+      "loaded_at_sample": 1.0,
+      "launch_switch_ms": 128.175,
+      "second_visible_ms": 873.09,
+      "input_after_first_ms": 120.25
+    }
+  ],
+  "complete": true
+}

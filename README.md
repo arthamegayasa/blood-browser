@@ -2,7 +2,7 @@
 
 Blood is a Windows browser with vertical tabs, named workspaces and a native interface. Reopen a long reading list, search across workspaces and put two documents side by side. [Blood](https://github.com/anomalyco/blood) code decides which tabs to load, how to rank local results and when a background page can sleep. The Win32 and Direct2D shell hosts [Chromium Embedded Framework](https://github.com/chromiumembedded/cef) for web content.
 
-**Experimental Windows x64 build, version 0.2.0.** This project has no automatic security updates or code signing. Use a separate profile for evaluation. Avoid sensitive accounts, private records and financial transactions.
+**Experimental Windows x64 build, version 0.3.0.** This project has no automatic security updates or code signing. Use a separate profile for evaluation. Avoid sensitive accounts, private records and financial transactions.
 
 ![Blood with a vertical reading list, a pinned tray and a new tab in the Ocean theme](docs/images/new-tab.png)
 
@@ -13,9 +13,15 @@ Blood is a Windows browser with vertical tabs, named workspaces and a native int
 - Drag the sidebar to resize it. Shrink the window and the tabs stay on the left as icons. Pin frequent destinations above your workspace or group the rest into a reading list.
 - Press **Ctrl+Shift+A** to search all tabs or **Ctrl+Shift+P** to find an action, tab, bookmark or history entry. Type a workspace name to switch to it or move the current tab there.
 - Open **Settings** with **Ctrl+,**. Search for a setting, choose its value and press **Esc** to return to the current page. Ten categories cover 62 preferences and seven actions. [Browse the settings](docs/settings.md).
-- After a restart, Blood loads the selected page first. Other saved pages wait for you to select them. This saves work at startup and can make the first visit to each waiting tab slower. See [measurements and limitations](docs/performance.md) for the tested versions and workloads.
+- After a restart, Blood loads only the selected page. Other saved pages wait for you to visit them. To start them together, press **Ctrl+Shift+P** and choose **Load waiting tabs**. Only the current workspace will make those requests. See [measurements and limitations](docs/performance.md) for the tested versions and workloads.
 
 ![Settings with theme previews, six accents, vertical tab position and toolbar options](docs/images/settings.png)
+
+## Performance on Windows
+
+In six trials with 100 local pages from one site, Blood showed the first page in a median of 572 ms, Chrome in 2,005 ms and Edge in 2,259 ms. Once all pages had loaded, Blood used about half the private RAM of either browser. Chrome initialized the full set 55 ms sooner than Blood. Both peers scored higher on Speedometer 3.1.
+
+The [full Windows results](docs/performance.md) cover fresh launches, session recovery, tab changes, article navigation and the tradeoff between loading a workspace on demand and [loading it all at once](docs/performance.md#should-i-load-waiting-tabs). These results describe one computer and synthetic workloads.
 
 ## Build and run
 
@@ -69,7 +75,7 @@ New profiles use the Edge shortcut preset. Choose **Settings → Shortcuts → K
 
 ## Data and limitations
 
-A restored workspace initially fetches only the selected document. Explicitly opened URLs load in batches. The browser may prepare one empty renderer while deferred tabs remain. [Session recovery](docs/adr/0002-session-lifecycle.md) restores up to 500 tabs, titles, URLs, workspaces, groups, selection and pins. It cannot restore page memory, scroll position, form fields or an entire navigation stack. Recent changes can fall within the 250 ms save window.
+A restored workspace initially fetches only the selected document. Explicitly opened URLs load in batches. The browser may prepare one empty renderer while deferred tabs remain. [Session recovery](docs/adr/0002-session-lifecycle.md) restores up to 500 tabs, titles, URLs, workspaces, groups, selection and pins. It cannot restore page memory, scroll position, form fields or an entire navigation stack. Session changes and completed background visits are [saved in batches](docs/adr/0004-shared-views.md) with a target delay of 250 ms. A crash before a save can lose recent changes.
 
 The profile contains a local SQLite database, a Chromium data directory and an engine log. The database includes plain-text URLs, bookmarks, settings and up to 5,000 distinct history entries. Clearing history retains open tabs and bookmarks. Clearing cookies and HTTP cache leaves other site storage in place. Downloaded files stay wherever the user saved them. The downloads panel shows the current session.
 
@@ -88,7 +94,7 @@ python -m venv .scratch\test-env
 
 Tests cover Blood logic, native DLL calls, SQLite persistence, real navigation, page visibility, media-aware sleep, link handling, download bytes, session recovery and Windows resources, both tab layouts, preference upgrades and resets. They use isolated profiles and local fixtures. The portable ZIP and a SHA-256 sidecar appear in `dist`.
 
-The [tab comparison](benchmarks/README.md) and [Speedometer 3.1 harness](benchmarks/SPEEDOMETER.md) run separately. Use measurements from the same hardware and viewport to compare workloads. These tests cannot establish that one browser is faster on every website or operating system.
+The [session and article tests](benchmarks/README.md) and [Speedometer 3.1 harness](benchmarks/SPEEDOMETER.md) run separately. Use measurements from the same hardware and viewport to compare workloads. These tests cannot establish that one browser is faster on every website or operating system.
 
 ## Source and third-party components
 

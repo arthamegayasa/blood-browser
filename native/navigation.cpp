@@ -63,12 +63,10 @@ Text DisplayName(const SessionTab& page) {
   return page.title.empty() ? Host(page.url) : page.title;
 }
 
-int Rank(const Text& query, const Link& link) {
-  if (query.empty()) return 5;
-  const auto q = CefString(query).ToString();
-  const auto label = CefString(link.title).ToString();
-  const auto url = CefString(link.url).ToString();
-  int rank = bb_rank(Bytes(q), q.size(), Bytes(label), label.size(), Bytes(url), url.size());
-  return blood_last_trap_code() ? 0 : rank;
+std::vector<Row>* MatchBucket(RankedRows& buckets, const std::string& q, const std::string& label,
+                              const std::string& url) {
+  const int rank = bb_rank(Bytes(q), q.size(), Bytes(label), label.size(), Bytes(url), url.size());
+  if (blood_last_trap_code() || rank < 1 || rank > static_cast<int>(buckets.size())) return nullptr;
+  return &buckets[rank - 1];
 }
 }  // namespace blood

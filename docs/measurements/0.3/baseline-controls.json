@@ -1,0 +1,89 @@
+{
+  "version": "0.2.0.0",
+  "settings": {
+    "trials": 5,
+    "tabs": 100
+  },
+  "runs": [
+    {
+      "machine_cpu_before_pct": 18.23,
+      "preflight_samples": 1,
+      "tabs": 100,
+      "window_responded_ms": 191.73,
+      "fresh_window_responded_ms": 295.9,
+      "fresh_first_visible_ms": 648.1,
+      "first_visible_ms": 572.55,
+      "loaded_before_input": 1,
+      "open_and_filter_ms": 22.91,
+      "selected_page_ms": 61.17,
+      "new_tab_ms": 23.37
+    },
+    {
+      "machine_cpu_before_pct": 12.85,
+      "preflight_samples": 1,
+      "tabs": 100,
+      "window_responded_ms": 180.55,
+      "fresh_window_responded_ms": 254.22,
+      "fresh_first_visible_ms": 597.19,
+      "first_visible_ms": 485.34,
+      "loaded_before_input": 1,
+      "open_and_filter_ms": 21.05,
+      "selected_page_ms": 55.13,
+      "new_tab_ms": 19.22
+    },
+    {
+      "machine_cpu_before_pct": 2.25,
+      "preflight_samples": 1,
+      "tabs": 100,
+      "window_responded_ms": 181.89,
+      "fresh_window_responded_ms": 217.84,
+      "fresh_first_visible_ms": 610.31,
+      "first_visible_ms": 560.88,
+      "loaded_before_input": 1,
+      "open_and_filter_ms": 21.4,
+      "selected_page_ms": 59.64,
+      "new_tab_ms": 18.65
+    },
+    {
+      "machine_cpu_before_pct": 0.49,
+      "preflight_samples": 1,
+      "tabs": 100,
+      "window_responded_ms": 178.58,
+      "fresh_window_responded_ms": 224.89,
+      "fresh_first_visible_ms": 616.87,
+      "first_visible_ms": 497.46,
+      "loaded_before_input": 1,
+      "open_and_filter_ms": 21.42,
+      "selected_page_ms": 59.51,
+      "new_tab_ms": 18.71
+    },
+    {
+      "machine_cpu_before_pct": 2.73,
+      "preflight_samples": 1,
+      "tabs": 100,
+      "window_responded_ms": 181.8,
+      "fresh_window_responded_ms": 237.45,
+      "fresh_first_visible_ms": 618.09,
+      "first_visible_ms": 566.34,
+      "loaded_before_input": 1,
+      "open_and_filter_ms": 25.32,
+      "selected_page_ms": 62.55,
+      "new_tab_ms": 22.5
+    }
+  ],
+  "cef_version": "156.0.35.0",
+  "blood_dll_sha256": {
+    "Blood.dll": "fe1cbf2c006b009ad170595c146fd9f03cd7c8cc998f35a75ababb9ac8b36166",
+    "pulse.dll": "67d1e3dba83cc99a29cead62d18c83341959d25e91216f2eca44256b798ae3b0"
+  },
+  "medians": {
+    "window_responded_ms": 181.8,
+    "fresh_window_responded_ms": 237.45,
+    "fresh_first_visible_ms": 616.87,
+    "first_visible_ms": 560.88,
+    "open_and_filter_ms": 21.42,
+    "selected_page_ms": 59.64,
+    "new_tab_ms": 19.22
+  },
+  "complete": true
+}

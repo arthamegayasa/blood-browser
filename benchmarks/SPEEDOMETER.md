@@ -9,7 +9,7 @@ python -B benchmarks/speedometer.py --smoke
 python -B benchmarks/speedometer.py
 ```
 
-The smoke check uses one iteration in each browser and produces no score report. The standard command runs three trials per browser, rotating the starting browser. Allow several minutes. Each full trial uses the official ten iterations, twenty default suites and 580 total steps. Keep the smoke test and the timed trials separate.
+The smoke check uses one iteration in each browser and produces no score report. The standard command runs three trials per browser, rotating the starting browser. Allow several minutes. Each full trial uses the official ten iterations, twenty default suites and 580 total steps. Keep the smoke test and the timed trials separate. Each launch follows the [same pre-trial CPU sampling rule](README.md#protocol) as the session tests.
 
 ## Source and isolation
 

@@ -79,7 +79,7 @@ void Browser::Paint(HDC print) {
         }
         int end = std::min(static_cast<int>(rows_.size()), panelOffset_ + visibleRows_);
         for (int i = panelOffset_; i < end; ++i) {
-          auto& row = rows_[i];
+          const auto& row = PanelRow(i);
           bool hot = u.HitArea(x + 9, rowY, pane_ - 18, 53, A::SelectRow, i);
           if (hot || (panel_ != P::Performance && i == selected_))
             c.Box(x + 9, rowY, pane_ - 18, 53, 8, hot ? t.hover : t.selected);
@@ -101,7 +101,7 @@ void Browser::Paint(HDC print) {
         c.TextAt(notice_, center - w / 2 + 6, top_ + 10, w - 12, 35, 13, t.text, 500, 1);
       }
     }
-    if (FAILED(c.target->EndDraw())) canvas_.reset();
+    if (!c.End(dc, damage)) canvas_.reset();
   }
   if (!print) EndPaint(window_, &ps);
 }

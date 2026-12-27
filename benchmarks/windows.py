@@ -21,6 +21,29 @@ ROOT = Path(__file__).resolve().parents[1]
 SELECT_NEXT_TAB = 34016
 
 
+def system_times():
+    idle, kernel, user = ct.c_uint64(), ct.c_uint64(), ct.c_uint64()
+    if not ct.WinDLL("kernel32", use_last_error=True).GetSystemTimes(
+            ct.byref(idle), ct.byref(kernel), ct.byref(user)):
+        raise ct.WinError(ct.get_last_error())
+    # Windows includes idle time in the kernel total.
+    return idle.value, kernel.value + user.value
+
+
+def before_trial(limit=30):
+    """Apply the same bounded pre-launch wait to all browsers, outside timed work."""
+    idle, total = system_times()
+    for sample in range(1, limit + 1):
+        time.sleep(1)
+        next_idle, next_total = system_times()
+        if next_total <= total:
+            raise RuntimeError("System CPU clock did not advance")
+        busy = 100 * (1 - (next_idle - idle) / (next_total - total))
+        if busy <= 25 or sample == limit:
+            return {"machine_cpu_before_pct": round(busy, 2), "preflight_samples": sample}
+        idle, total = next_idle, next_total
+
+
 def executable(name):
     if name == "Blood":
         candidates = [ROOT / "dist/Blood/Blood.exe"]
@@ -121,16 +144,28 @@ class Browser:
             self.__exit__()
             raise
 
-    def find_window(self):
+    def find_window(self, *, minimum_client=None):
         expected = "BloodWindow" if self.name == "Blood" else "Chrome_WidgetWin_1"
+        candidates = []
         for hwnd in self.desktop.EnumDesktopWindows():
-            if (win32process.GetWindowThreadProcessId(hwnd)[1] == self.pid
-                    and win32gui.IsWindowVisible(hwnd) and win32gui.GetClassName(hwnd) == expected
-                    and "Workspace " in win32gui.GetWindowText(hwnd)):
-                self.window = hwnd
-                left, top, right, bottom = win32gui.GetWindowRect(hwnd)
-                return [right - left, bottom - top]
-        raise RuntimeError(f"Could not identify the {self.name} trial window.")
+            if (win32process.GetWindowThreadProcessId(hwnd)[1] != self.pid
+                    or not win32gui.IsWindowVisible(hwnd) or win32gui.GetClassName(hwnd) != expected):
+                continue
+            if minimum_client is None:
+                if "Workspace " not in win32gui.GetWindowText(hwnd):
+                    continue
+            else:
+                # A visible document can signal before the native title changes.
+                # Use the measured page dimensions to exclude auxiliary windows.
+                width, height = win32gui.GetClientRect(hwnd)[2:]
+                if width < minimum_client[0] or height < minimum_client[1]:
+                    continue
+            candidates.append(hwnd)
+        if len(candidates) != 1:
+            raise RuntimeError(f"Could not identify the {self.name} trial window.")
+        self.window, = candidates
+        left, top, right, bottom = win32gui.GetWindowRect(self.window)
+        return [right - left, bottom - top]
 
     def send(self, message, command=0):
         if win32process.GetWindowThreadProcessId(self.window)[1] != self.pid:

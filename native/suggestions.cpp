@@ -31,19 +31,22 @@ void Browser::UpdateSuggestions() {
   // Read the recent links once per edit, including when a prefix matches nothing.
   if (!m.cached) {
     if (prefs_.Get(Pref::SuggestBookmarks)) m.bookmarks = store_.Bookmarks(kRecentLinks);
-    if (prefs_.Get(Pref::SuggestHistory)) m.history = store_.History(kRecentLinks);
+    if (prefs_.Get(Pref::SuggestHistory)) {
+      m.history = store_.History(kRecentLinks);
+      if (!store_.Error().empty()) Notify(L"Recent history may be incomplete");
+    }
     m.cached = true;
   }
   m.results.clear();
   m.hovered = m.selected = -1;
-  std::array<std::vector<Row>, 4> buckets;
+  const auto term = CefString(query).ToString();
+  RankedRows buckets;
   std::set<Text> seen;
   auto add = [&](const Link& link, Action source, int id = 0) {
-    const int rank = Rank(query, link);
-    if (rank < 1 || rank > static_cast<int>(buckets.size())) return;
-    auto& bucket = buckets[rank - 1];
-    if (bucket.size() >= kMaxMatches || !seen.insert(link.url).second) return;
-    bucket.push_back({link.title.empty() ? Host(link.url) : link.title, link.url, source, id});
+    auto bucket =
+        MatchBucket(buckets, term, CefString(link.title).ToString(), CefString(link.url).ToString());
+    if (!bucket || bucket->size() >= kMaxMatches || !seen.insert(link.url).second) return;
+    bucket->push_back({link.title.empty() ? Host(link.url) : link.title, link.url, source, id});
   };
   if (prefs_.Get(Pref::SuggestTabs)) {
     for (const auto& t : tabs_)
@@ -79,13 +82,14 @@ void Browser::ChooseSuggestion(int index) {
   if (index < 0 || index >= static_cast<int>(matches_.results.size())) return;
   const auto chosen = matches_.results[index];
   DismissSuggestions();
+  const auto& url = chosen.DestinationUrl();
   if (chosen.action == Action::Activate) {
-    if (auto tab = Get(chosen.value); tab && !tab->closing && tab->page.url == chosen.sub)
+    if (auto tab = Get(chosen.value); tab && !tab->closing && tab->page.url == url)
       Activate(chosen.value);
     else
       Notify(L"That tab has changed");
-  } else if (WebUrl(chosen.sub))
-    Navigate(chosen.sub);
+  } else if (WebUrl(url))
+    Navigate(url);
 }
 
 bool Browser::SuggestionKey(int key) {
@@ -158,7 +162,7 @@ LRESULT CALLBACK Browser::SuggestionProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         if (tab) c.TextAt(L"Switch to tab", width - 99, y + 4, 82, 21, 12, t.accent, 500, 2);
         y += kRow;
       }
-      if (FAILED(c.target->EndDraw())) app.matchCanvas_.reset();
+      if (!c.End(dc, area)) app.matchCanvas_.reset();
     }
     if (!print) EndPaint(hwnd, &ps);
     return 0;

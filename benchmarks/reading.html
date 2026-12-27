@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Workspace @TAB@</title>
+<style>
+  body { margin: 0 auto; padding: 32px; max-width: 760px; font: 17px/1.5 system-ui; color: #273143 }
+  section { border-bottom: 1px solid #e5eaef; padding-block: 16px }
+  h1, h2 { margin: 0; font-weight: 600 }
+  h2 { font-size: 18px }
+  p { color: #526167 }
+  progress { accent-color: #b8344d }
+</style>
+<h1>Reading sample @TAB@</h1>
+<main></main>
+<script>
+  const main = document.querySelector("main");
+  for (let i = 1; i <= 160; ++i) {
+    const item = document.createElement("section");
+    item.innerHTML = "<h2>Section " + i + "</h2><p>Read the field notes and compare the latest " +
+      "observations against the previous sample.</p><progress max=100 value=" + (i * 37 % 101) + "></progress>";
+    main.append(item);
+  }
+
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+  window.addEventListener("pageshow", async event => {
+    await frame();
+    await frame();
+    const view = [innerWidth, innerHeight, devicePixelRatio, +document.hidden, +event.persisted];
+    const response = await fetch(location.pathname + "/arrive?" + view.join(","));
+    const next = await response.text();
+    if (!next || !response.ok) return;
+    await new Promise(resolve => setTimeout(resolve, 160));
+    const start = await fetch(location.pathname + "/depart");
+    if (!start.ok) return;
+    if (next === "back") history.back();
+    else location.assign(next);
+  });
+</script>
+</html>

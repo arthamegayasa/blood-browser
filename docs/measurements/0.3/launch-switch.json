@@ -1,0 +1,577 @@
+{
+  "settings": {
+    "viewport": [
+      1040,
+      612
+    ],
+    "browsers": [
+      "Blood",
+      "Chrome",
+      "Edge"
+    ],
+    "trials": 6,
+    "tabs": 100,
+    "sites": 1,
+    "skip_single": false,
+    "launch_switch": true,
+    "settle": 4,
+    "seconds": 5
+  },
+  "windows": "10.0.26300",
+  "logical_cpus": 16,
+  "fixture_sha256": "5aae950b87179ef5a0a5f6c35c541bd5a55c735dc52778616ed314c5755c61fd",
+  "builds": {
+    "Blood": "0.3.0.0",
+    "Chrome": "159.0.8154.113",
+    "Edge": "159.0.4402.78"
+  },
+  "runs": [
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1730,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 16,
+      "first_visible_ms": 587.54,
+      "input_after_first_ms": 120.17,
+      "launch_switch_ms": 79.45,
+      "second_visible_ms": 787.16,
+      "all_initialized_ms": 2072.6,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 2.15,
+      "preflight_samples": 1,
+      "trial": 1
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 100,
+      "first_visible_ms": 1941.28,
+      "input_after_first_ms": 120.3,
+      "launch_switch_ms": 192.96,
+      "second_visible_ms": 2254.54,
+      "all_initialized_ms": 1890.48,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 3.31,
+      "preflight_samples": 1,
+      "trial": 1
+    },
+    {
+      "browser": "Edge",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 100,
+      "first_visible_ms": 2251.07,
+      "input_after_first_ms": 120.39,
+      "launch_switch_ms": 867.32,
+      "second_visible_ms": 3238.78,
+      "all_initialized_ms": 2365.66,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 14.84,
+      "preflight_samples": 1,
+      "trial": 1
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 100,
+      "first_visible_ms": 2110.0,
+      "input_after_first_ms": 120.15,
+      "launch_switch_ms": 180.79,
+      "second_visible_ms": 2410.94,
+      "all_initialized_ms": 2034.53,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 13.78,
+      "preflight_samples": 1,
+      "trial": 2
+    },
+    {
+      "browser": "Edge",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 100,
+      "first_visible_ms": 2246.74,
+      "input_after_first_ms": 120.51,
+      "launch_switch_ms": 759.33,
+      "second_visible_ms": 3126.59,
+      "all_initialized_ms": 2349.6,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 12.27,
+      "preflight_samples": 1,
+      "trial": 2
+    },
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1730,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 16,
+      "first_visible_ms": 595.21,
+      "input_after_first_ms": 120.27,
+      "launch_switch_ms": 89.0,
+      "second_visible_ms": 804.47,
+      "all_initialized_ms": 2097.44,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 14.94,
+      "preflight_samples": 1,
+      "trial": 2
+    },
+    {
+      "browser": "Edge",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 90,
+      "first_visible_ms": 1981.44,
+      "input_after_first_ms": 287.37,
+      "launch_switch_ms": 956.44,
+      "second_visible_ms": 3225.24,
+      "all_initialized_ms": 2303.15,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 19.24,
+      "preflight_samples": 6,
+      "trial": 3
+    },
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1730,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 13,
+      "first_visible_ms": 636.22,
+      "input_after_first_ms": 120.4,
+      "launch_switch_ms": 98.04,
+      "second_visible_ms": 854.67,
+      "all_initialized_ms": 2091.69,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 9.72,
+      "preflight_samples": 1,
+      "trial": 3
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 100,
+      "first_visible_ms": 2069.47,
+      "input_after_first_ms": 120.48,
+      "launch_switch_ms": 223.38,
+      "second_visible_ms": 2413.33,
+      "all_initialized_ms": 1991.83,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 21.67,
+      "preflight_samples": 2,
+      "trial": 3
+    },
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1730,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 16,
+      "first_visible_ms": 594.91,
+      "input_after_first_ms": 120.09,
+      "launch_switch_ms": 85.13,
+      "second_visible_ms": 800.14,
+      "all_initialized_ms": 2047.47,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 14.76,
+      "preflight_samples": 1,
+      "trial": 4
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 100,
+      "first_visible_ms": 1967.93,
+      "input_after_first_ms": 120.08,
+      "launch_switch_ms": 202.26,
+      "second_visible_ms": 2290.27,
+      "all_initialized_ms": 1930.02,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 11.43,
+      "preflight_samples": 1,
+      "trial": 4
+    },
+    {
+      "browser": "Edge",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 100,
+      "first_visible_ms": 2380.67,
+      "input_after_first_ms": 120.46,
+      "launch_switch_ms": 795.84,
+      "second_visible_ms": 3296.97,
+      "all_initialized_ms": 2490.32,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 14.19,
+      "preflight_samples": 1,
+      "trial": 4
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 100,
+      "first_visible_ms": 2160.36,
+      "input_after_first_ms": 120.16,
+      "launch_switch_ms": 216.08,
+      "second_visible_ms": 2496.61,
+      "all_initialized_ms": 2112.84,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 11.17,
+      "preflight_samples": 1,
+      "trial": 5
+    },
+    {
+      "browser": "Edge",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 93,
+      "first_visible_ms": 2483.57,
+      "input_after_first_ms": 120.5,
+      "launch_switch_ms": 1032.79,
+      "second_visible_ms": 3636.86,
+      "all_initialized_ms": 2614.0,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 14.55,
+      "preflight_samples": 1,
+      "trial": 5
+    },
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1730,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 13,
+      "first_visible_ms": 565.93,
+      "input_after_first_ms": 120.52,
+      "launch_switch_ms": 134.97,
+      "second_visible_ms": 821.41,
+      "all_initialized_ms": 2124.51,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 18.59,
+      "preflight_samples": 3,
+      "trial": 5
+    },
+    {
+      "browser": "Edge",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1458,
+        966
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 100,
+      "first_visible_ms": 2269.6,
+      "input_after_first_ms": 120.37,
+      "launch_switch_ms": 779.0,
+      "second_visible_ms": 3168.97,
+      "all_initialized_ms": 2373.37,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 8.74,
+      "preflight_samples": 1,
+      "trial": 6
+    },
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1730,
+        910
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 13,
+      "first_visible_ms": 541.45,
+      "input_after_first_ms": 120.23,
+      "launch_switch_ms": 136.16,
+      "second_visible_ms": 797.85,
+      "all_initialized_ms": 2055.37,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 9.46,
+      "preflight_samples": 1,
+      "trial": 6
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 100,
+      "restore": false,
+      "window_px": [
+        1448,
+        969
+      ],
+      "viewport_css": [
+        1040,
+        612
+      ],
+      "device_pixel_ratio": 1.375,
+      "first_tab": 0,
+      "second_tab": 1,
+      "loaded_at_sample": 100,
+      "first_visible_ms": 1976.97,
+      "input_after_first_ms": 120.13,
+      "launch_switch_ms": 228.15,
+      "second_visible_ms": 2325.25,
+      "all_initialized_ms": 1911.96,
+      "rejected_frames": 0,
+      "machine_cpu_before_pct": 10.92,
+      "preflight_samples": 2,
+      "trial": 6
+    }
+  ],
+  "cef_version": "156.0.35.0",
+  "blood_dll_sha256": {
+    "Blood.dll": "311a52e271ac43f2e4679d5a677ff5e732b4ec4725e6bdd55a860b5fed7ff318",
+    "pulse.dll": "a73c18723e8f2a497129f268299beb50afdc96eafb68f920f6c36692aca15b08"
+  },
+  "calibration": {
+    "Blood": [
+      [
+        1730,
+        910
+      ],
+      1.375
+    ],
+    "Chrome": [
+      [
+        1052,
+        704
+      ],
+      1.375
+    ],
+    "Edge": [
+      [
+        1060,
+        702
+      ],
+      1.375
+    ]
+  },
+  "medians": [
+    {
+      "browser": "Blood",
+      "tabs": 100,
+      "restore": false,
+      "samples": 6,
+      "loaded_range": [
+        13,
+        16
+      ],
+      "first_visible_ms": 591.225,
+      "all_initialized_ms": 2082.145,
+      "loaded_at_sample": 14.5,
+      "launch_switch_ms": 93.52,
+      "second_visible_ms": 802.305,
+      "input_after_first_ms": 120.25
+    },
+    {
+      "browser": "Chrome",
+      "tabs": 100,
+      "restore": false,
+      "samples": 6,
+      "loaded_range": [
+        100,
+        100
+      ],
+      "first_visible_ms": 2023.22,
+      "all_initialized_ms": 1960.925,
+      "loaded_at_sample": 100.0,
+      "launch_switch_ms": 209.17,
+      "second_visible_ms": 2368.095,
+      "input_after_first_ms": 120.155
+    },
+    {
+      "browser": "Edge",
+      "tabs": 100,
+      "restore": false,
+      "samples": 6,
+      "loaded_range": [
+        90,
+        100
+      ],
+      "first_visible_ms": 2260.335,
+      "all_initialized_ms": 2369.515,
+      "loaded_at_sample": 100.0,
+      "launch_switch_ms": 831.58,
+      "second_visible_ms": 3232.01,
+      "input_after_first_ms": 120.48
+    }
+  ],
+  "complete": true
+}

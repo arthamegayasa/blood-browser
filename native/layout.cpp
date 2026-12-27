@@ -113,7 +113,7 @@ RECT Browser::PageRect(int id) const {
   int x = left_, y = top_, right = width_ - pane_, bottom = height_;
   if (split_) {
     int mid = Divider();
-    bool first = (id == active_) == (Index(active_) < Index(split_));
+    bool first = PageSlot(id) == 0;
     if (prefs_.Get(Pref::SplitDirection)) {
       if (first)
         bottom = mid - 3;

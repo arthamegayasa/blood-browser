@@ -15,6 +15,8 @@
 #include "include/cef_app.h"
 #include "include/cef_client.h"
 #include "include/cef_parser.h"
+#include "include/views/cef_browser_view.h"
+#include "include/views/cef_window.h"
 #include "storage.h"
 #include "preferences.h"
 
@@ -27,6 +29,9 @@ constexpr UINT kClosed = WM_APP + 2;
 constexpr UINT kNewPage = WM_APP + 3;
 constexpr UINT kFinalize = WM_APP + 4;
 constexpr UINT kDataCleared = WM_APP + 5;
+constexpr UINT kIconReady = WM_APP + 6;
+constexpr UINT kContinueLaunch = WM_APP + 7;
+constexpr UINT kAttachFirst = WM_APP + 8;
 constexpr UINT kPulse = 101, kSave = 102, kNotice = 103, kDrain = 104, kPrepare = 105;
 constexpr int kMaxTabs = 500;
 constexpr int kSpare = -1;
@@ -89,6 +94,7 @@ enum class Action {
   Escape,
   Sleep,
   WakeAll,
+  LoadWaiting,
   ToggleBlock,
   SwitchLayout,
   QuickLink,
@@ -142,12 +148,15 @@ struct Tab {
   int id;
   SessionTab page;
   Web web;
+  CefRefPtr<CefBrowserView> view;
   CefRefPtr<CefRegistration> observer;
   std::shared_ptr<SiteIcon> icon;
   double progress = 0, defaultZoom = 0;
   bool zoomApplied = false, keepAwake = false;
   // CEF's loading state includes child frames. The toolbar follows main-frame navigation.
   bool creating = false, loading = false, navigating = false, committed = false;
+  // An explicit launch occupies a slot until its top-level document commits.
+  bool awaitingCommit = false;
   bool back = false, forward = false;
   bool capturing = false, frozen = false, muted = false;
   MediaProbe probe;
@@ -157,7 +166,6 @@ struct Tab {
   ULONGLONG idleSince = 0;
   Text error;
   explicit Tab(int key, SessionTab record) : id(key), page(std::move(record)) {}
-  HWND Handle() const { return web ? web->GetHost()->GetWindowHandle() : nullptr; }
 };
 
 struct Download {
@@ -173,8 +181,13 @@ struct Row {
   Text label, sub;
   Action action;
   int value = 0;
-  Text url;
+  int historyIndex = -1;
+
+  // Link rows display the full, unmodified destination as their subtitle.
+  const Text& DestinationUrl() const { return sub; }
 };
+
+using RankedRows = std::array<std::vector<Row>, 4>;
 
 struct AddressMatches {
   HWND list = nullptr;
@@ -247,7 +260,8 @@ Text Origin(const Text& url);
 bool Secure(const Web& web);
 Text ReadEdit(HWND edit);
 Text DisplayName(const SessionTab& page);
-int Rank(const Text& query, const Link& link);
+std::vector<Row>* MatchBucket(RankedRows& buckets, const std::string& query, const std::string& title,
+                              const std::string& url);
 
 class Browser {
  public:
@@ -261,7 +275,6 @@ class Browser {
   void RedrawTab(int id);
   void RedrawProgress();
   void Layout();
-  void LayoutPage(Tab& tab);
   void Notify(const Text& msg);
   void ShowStatus(const Text& message);
   bool Foreground(int id) const {
@@ -275,6 +288,7 @@ class Browser {
   bool Visible(int id) const { return panel_ != Panel::Settings && (active_ == id || split_ == id); }
   bool Keys(int key, bool ctrl, bool shift, bool alt);
   void Loaded(int id);
+  void ReleaseStartupSlot(Tab& tab);
   void AddressChanged(int id, const Text& url);
   void TitleChanged(int id, const Text& title);
   void Focused(int id);
@@ -340,6 +354,7 @@ class Browser {
   void Menu(Action action, int id = 0);
   void SetPanel(Panel mode);
   void BuildRows();
+  const Row& PanelRow(int index);
   void OpenRow(int index);
   void SelectAction(Action action, int param = 0);
   void EditAddress(bool focus = false);
@@ -355,16 +370,24 @@ class Browser {
   void ToggleFullscreen();
   void Bookmark();
   void StartTabs(const Launch& launch);
+  std::vector<int> WaitingTabs() const;
   void ScheduleStartup();
+  void QueueStartupBatch();
   void DrainStartup();
   void PrepareRenderer();
   bool Save();
   void Tick();
   int Add(SessionTab record, bool select, bool load = true);
   void Load(Tab& tab);
+  size_t PageSlot(int id) const;
+  bool CreatePage(Tab& tab, CefRefPtr<CefClient> client, const CefBrowserSettings& settings);
+  void LayoutPages();
+  void ReleasePage(Tab& tab);
+  void CloseSurfaces();
   void Navigate(const Text& destination);
   void Go(HWND input);
-  void Activate(int id, bool focus = true);
+  Tab* SelectTab(int id);
+  void Activate(int id);
   void SwitchSpace(int space);
   int Choose(int from, int space, TabChoice action) const;
   void RequestClose(int id);
@@ -403,7 +426,7 @@ class Browser {
   int width_ = 1280, height_ = 800, dpi_ = 96;
   bool horizontal_ = false, dark_ = true;
   bool restoring_ = true, sessionReadable_ = true, fullscreen_ = false, finding_ = false;
-  bool shuttingDown_ = false, dirty_ = false, changingEdit_ = false, editing_ = false;
+  bool shuttingDown_ = false, changingEdit_ = false, editing_ = false;
   bool tabBookmarked_ = false, firstPage_ = true;
   int engine_ = 0, sleepMode_ = 1, active_ = 0, split_ = 0, nextId_ = 0;
   int tabOffset_ = 0, panelOffset_ = 0, selected_ = 0, hover_ = -1;
@@ -415,12 +438,22 @@ class Browser {
   WINDOWPLACEMENT previous_{};
   Panel panel_ = Panel::None;
   Text notice_, lastQuery_, findCount_;
+  struct Surface {
+    CefRefPtr<CefWindow> window;
+    CefRefPtr<CefBrowserView> shown;
+    bool Ensure(HWND parent, const RECT& area);
+    void Show(bool preserveFocus);
+  };
+  std::array<Surface, 2> surfaces_;
   TabList tabs_;
   std::unique_ptr<Tab> spare_;
   std::shared_ptr<int> spareKey_;
   std::vector<Download> downloads_;
-  std::vector<Link> favorites_, history_, quick_;
-  ULONGLONG launchTime_ = 0;
+  std::vector<Link> favorites_, quick_;
+  std::vector<SearchLink> history_;
+  ULONGLONG launchTime_ = 0, saveDue_ = 0, lastLaunchPaint_ = 0;
+  int firstToAttach_ = 0;
+  bool batchQueued_ = false;
   std::deque<int> startup_;
   std::deque<SessionTab> undo_;
   std::deque<std::pair<Text, bool>> queued_;
