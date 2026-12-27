@@ -15,12 +15,15 @@ struct Canvas {
   ComPtr<ID2D1Factory> factory;
   ComPtr<IDWriteFactory> writing;
   ComPtr<ID2D1DCRenderTarget> target;
-  ComPtr<ID2D1Bitmap> wallpaper;
+  ComPtr<ID2D1BitmapBrush> wallpaper;
+  int wallpaperKey = -1;
   void Waves(int x, int y, int w, int h, bool dark);
+  void Hills(int x, int y, int w, int h, bool dark, int accent);
   void Mark(float x, float y, float size);
-  void Site(const Link& site, int cx, int cy, bool dark);
+  void Site(const Link& site, int cx, int cy, bool dark, bool inTab = false);
   ComPtr<ID2D1SolidColorBrush> ink;
   std::map<int, ComPtr<IDWriteTextFormat>> styles;
+  D2D1_RECT_F damage{};
   HWND hwnd;
   explicit Canvas(HWND window) : hwnd(window) {
     D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory.GetAddressOf());
@@ -43,8 +46,13 @@ struct Canvas {
     }
     if (FAILED(target->BindDC(dc, &rc))) return false;
     target->BeginDraw();
-    target->SetTransform(D2D1::Matrix3x2F::Translation(-rc.left * 96.f / dpi, -rc.top * 96.f / dpi));
+    const float scale = 96.f / dpi;
+    damage = {rc.left * scale, rc.top * scale, rc.right * scale, rc.bottom * scale};
+    target->SetTransform(D2D1::Matrix3x2F::Translation(-damage.left, -damage.top));
     return true;
+  }
+  bool Damaged(int x, int y, int width, int height) const {
+    return x < damage.right && x + width > damage.left && y < damage.bottom && y + height > damage.top;
   }
   ID2D1Brush* Brush(Color c, float alpha = 1) {
     ink->SetColor(D2D1::ColorF(c, alpha));
@@ -63,20 +71,21 @@ struct Canvas {
     target->DrawLine({x, y}, {x2, y2}, Brush(c, a), width);
   }
   void TextAt(const Text& value, float x, float y, float w, float h, int size, Color c, int weight = 400,
-              int align = 0, bool icon = false) {
+              int align = 0, bool icon = false, bool wrap = false) {
     if (value.empty() || w <= 0) return;
-    int key = size * 100000 + weight * 10 + align + (icon ? 4 : 0);
+    int key = size * 100000 + weight * 10 + align + (icon ? 4 : 0) + (wrap ? 10000 : 0);
     auto& format = styles[key];
     if (!format) {
       if (FAILED(writing->CreateTextFormat(icon ? L"Segoe Fluent Icons" : L"Segoe UI", nullptr,
                                            static_cast<DWRITE_FONT_WEIGHT>(weight), DWRITE_FONT_STYLE_NORMAL,
                                            DWRITE_FONT_STRETCH_NORMAL, float(size), L"en-us", &format)))
         return;
-      format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+      format->SetWordWrapping(wrap ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP);
       format->SetTextAlignment(align == 1   ? DWRITE_TEXT_ALIGNMENT_CENTER
                                : align == 2 ? DWRITE_TEXT_ALIGNMENT_TRAILING
                                             : DWRITE_TEXT_ALIGNMENT_LEADING);
-      format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+      format->SetParagraphAlignment(wrap ? DWRITE_PARAGRAPH_ALIGNMENT_NEAR
+                                         : DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
       DWRITE_TRIMMING trim{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
       ComPtr<IDWriteInlineObject> ellipsis;
       writing->CreateEllipsisTrimmingSign(format.Get(), &ellipsis);

@@ -58,7 +58,7 @@ class Lifecycle(unittest.TestCase):
                 wait_title(app, "Foreground 0/0")
                 scale = user.GetDpiForWindow(int(app.window)) / 96
                 _, _, w, h = win32gui.GetClientRect(app.window)
-                click(app, 70, h / scale - 33)
+                click(app, 162, h / scale - 27)
                 time.sleep(.2)
                 click(app, w / scale - 155, 195)
                 time.sleep(.7)  # Two asynchronous DevTools calls per candidate.

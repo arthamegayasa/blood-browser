@@ -8,7 +8,7 @@ import win32con
 import win32gui
 import win32process
 
-from desktop import Browser, ready, text, until, user, wait_title, workload
+from desktop import Browser, click, ready, text, until, user, wait_title, workload
 from compare import Handler, ROOT, WORK
 
 SUGGESTED = "blood-test-source.txt"
@@ -40,15 +40,16 @@ def descendants(app, parent, kind):
     return found
 
 
-def click_link(app):
+def click_link(app, middle=False):
     # The sole link covers the document. Send a mouse gesture to the content
     # widget without moving the user's cursor or changing the active desktop.
     (widget,) = until(lambda: descendants(app, app.window, "Chrome_WidgetWin_1"))
     _, _, width, height = win32gui.GetClientRect(widget)
     point = (width // 2) | ((height // 2) << 16)
-    for message, state in ((win32con.WM_MOUSEMOVE, 0),
-                           (win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON),
-                           (win32con.WM_LBUTTONUP, 0)):
+    down = win32con.WM_MBUTTONDOWN if middle else win32con.WM_LBUTTONDOWN
+    up = win32con.WM_MBUTTONUP if middle else win32con.WM_LBUTTONUP
+    button = win32con.MK_MBUTTON if middle else win32con.MK_LBUTTON
+    for message, state in ((win32con.WM_MOUSEMOVE, 0), (down, button), (up, 0)):
         win32gui.PostMessage(widget, message, state, point)
 
 
@@ -86,6 +87,20 @@ class DownloadTests(unittest.TestCase):
     def setUpClass(cls):
         if not WORK.resolve().is_relative_to(ROOT / ".scratch"):
             raise RuntimeError("Tests require project-local profiles.")
+
+    def test_background_link_appears_in_sidebar_without_resizing(self):
+        with workload(2) as (folder, pages):
+            pages.pages[f"/{pages.key}/0"] = link_page("Local source", 'href="1"')
+            with Browser("Blood", folder, pages.urls[:1]) as app:
+                ready(app)
+                wait_title(app, "Local source")
+                click_link(app, middle=True)
+                until(lambda: 1 in pages.ready, message="Background page never loaded")
+                wait_title(app, "Local source")
+                click(app, 75, 193)
+                wait_title(app, "Workspace 1")
+                self.assertEqual(text(app), pages.urls[1])
+                app.close()
 
     def test_target_blank_preserves_opener_and_creates_exactly_one_tab(self):
         with workload(2) as (folder, pages):

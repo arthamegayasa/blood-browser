@@ -8,9 +8,33 @@ pulse.bb_resolve.argtypes = [c_char_p, c_size_t, c_uint32, c_char_p, c_size_t]
 pulse.bb_resolve.restype = c_uint64
 pulse.bb_initial_state.argtypes = [c_uint32, c_uint32, c_bool]
 pulse.bb_initial_state.restype = c_uint32
+pulse.bb_media_prompt.argtypes = [c_uint32, c_uint32]
+pulse.bb_media_prompt.restype = c_bool
+pulse.bb_keep_awake.argtypes = [c_char_p, c_size_t, c_char_p, c_size_t]
+pulse.bb_keep_awake.restype = c_bool
 
 
 class NativeCore(unittest.TestCase):
+    def test_sleep_exceptions_cross_the_abi_as_bounded_byte_slices(self):
+        sites = b"clinic.test,archive.test"
+        for host, exceptions, expected in (
+                (b"archive.test", sites, True), (b"a.clinic.test", sites, True),
+                (b"impostorclinic.test", sites, False), (b"clinic.test", b"", False),
+                (b"\xff", sites, True), (b"other.test", b"\xff", True),
+                (b"other.test", b"x" * 2049, True)):
+            with self.subTest(host=host, exception_length=len(exceptions)):
+                self.assertEqual(pulse.bb_keep_awake(host, len(host), exceptions, len(exceptions)),
+                                 expected)
+                self.assertEqual(pulse.blood_last_trap_code(), 0)
+
+    def test_camera_and_microphone_flags_from_the_windows_host(self):
+        for blocked, eligible in ((0, {1, 2, 3}), (16, {2}), (32, {1}), (48, set())):
+            for request in range(9):
+                with self.subTest(blocked=blocked, request=request):
+                    self.assertEqual(pulse.bb_media_prompt(request, 15 | blocked), request in eligible)
+                    self.assertFalse(pulse.bb_media_prompt(request, 7 | blocked))
+                    self.assertEqual(pulse.blood_last_trap_code(), 0)
+
     def test_restored_tab(self):
         self.assertEqual(pulse.bb_initial_state(3, 3, True), 1)
         self.assertEqual(pulse.bb_initial_state(4, 3, True), 0)

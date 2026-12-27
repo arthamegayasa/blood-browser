@@ -1,20 +1,21 @@
 # Blood Browser
 
-A Windows desktop browser for working with many tabs. Its [Blood](https://github.com/anomalyco/blood) core decides which tabs to load, how to rank local results and when a background page can sleep. A native Windows interface hosts [Chromium Embedded Framework](https://github.com/chromiumembedded/cef) for web content.
+Blood is a Windows browser with vertical tabs, named workspaces and a native interface. Reopen a long reading list, search across workspaces and put two documents side by side. [Blood](https://github.com/anomalyco/blood) code decides which tabs to load, how to rank local results and when a background page can sleep. The Win32 and Direct2D shell hosts [Chromium Embedded Framework](https://github.com/chromiumembedded/cef) for web content.
 
-**Experimental Windows x64 build, version 0.1.0.** This project has no automatic security updates or code signing. Use a separate profile for evaluation. Avoid sensitive accounts, private records and financial transactions.
+**Experimental Windows x64 build, version 0.2.0.** This project has no automatic security updates or code signing. Use a separate profile for evaluation. Avoid sensitive accounts, private records and financial transactions.
 
-![Blood Browser with vertical tabs, web search and six shortcuts](docs/images/new-tab.png)
+![Blood with a vertical reading list, a pinned tray and a new tab in the Ocean theme](docs/images/new-tab.png)
 
-[Light appearance](docs/images/light.png) · [Performance results](docs/performance.md) · [Benchmark instructions](benchmarks/README.md) · [Design decisions](docs/adr/0001-windows-engine.md) · [Glossary](GLOSSARY.md)
+[Light appearance](docs/images/light.png) · [Compact rail](docs/images/compact.png) · [Settings guide](docs/settings.md) · [Measurements](docs/performance.md) · [Build design](docs/adr/0001-windows-engine.md) · [Glossary](GLOSSARY.md)
 
 ## What to expect
 
-When you reopen a session, Blood loads the selected page first. Other pages wait for you to switch to them. Press Ctrl+E to find a tab across workspaces or Ctrl+K to search tabs, history, bookmarks and commands.
+- Drag the sidebar to resize it. Shrink the window and the tabs stay on the left as icons. Pin frequent destinations above your workspace or group the rest into a reading list.
+- Press **Ctrl+Shift+A** to search all tabs or **Ctrl+Shift+P** to find an action, tab, bookmark or history entry. Type a workspace name to switch to it or move the current tab there.
+- Open **Settings** with **Ctrl+,**. Search for a setting, choose its value and press **Esc** to return to the current page. Ten categories cover 62 preferences and seven actions. [Browse the settings](docs/settings.md).
+- After a restart, Blood loads the selected page first. Other saved pages wait for you to select them. This saves work at startup and can make the first visit to each waiting tab slower. See [measurements and limitations](docs/performance.md) for the tested versions and workloads.
 
-In three Windows trials with 20 saved tabs on 20 simulated local sites, Blood's median time to the first visible page after restart was **495 ms**. Chrome took 529 ms and Edge took 526 ms. Before switching, Blood had loaded one page, Chrome 18 and Edge 16. On the first pass, the median switch took 60 ms in Blood, 15 ms in Chrome and 18 ms in Edge.
-
-With **100 pages** from one site loaded, Blood used 955 MiB of private RAM, Chrome 1,572 MiB and Edge 1,534 MiB. Across 20 different sites, Blood used 415 MiB, Chrome 402 MiB and Edge 384 MiB. Chrome and Edge both scored higher on Speedometer 3.1. See the [full measurements and limits](docs/performance.md) for the workloads, sample ranges and Speedometer scores.
+![Settings with theme previews, six accents, vertical tab position and toolbar options](docs/images/settings.png)
 
 ## Build and run
 
@@ -37,34 +38,38 @@ Run `dist\Blood\Blood.exe` directly to use the normal profile under `%LOCALAPPDA
 
 ## Daily use
 
+New profiles use the Edge shortcut preset. Choose **Settings → Shortcuts → Keyboard preset** for the original Blood shortcuts. The in-app shortcut guide reflects the selected preset.
+
 | Action | Shortcut |
 | --- | --- |
 | Search or open an address | Ctrl+L or Alt+D |
 | Create, close or reopen a tab | Ctrl+T, Ctrl+W, Ctrl+Shift+T |
 | Cycle in this workspace | Ctrl+Tab or Ctrl+Shift+Tab |
 | Select a tab by position or select the last tab | Ctrl+1 through Ctrl+8, Ctrl+9 |
-| Search all open tabs | Ctrl+E or Ctrl+Shift+A |
-| Find a command, tab, bookmark or history entry | Ctrl+K |
+| Search all open tabs | Ctrl+Shift+A |
+| Find a command, tab, bookmark or history entry | Ctrl+Shift+P |
 | Split the current workspace into two panes | Ctrl+\ |
-| Toggle the tab layout | Ctrl+Shift+B |
-| Bookmark the page or open bookmarks | Ctrl+D, Ctrl+B |
+| Expand or collapse the vertical sidebar | Ctrl+Alt+B |
+| Switch between vertical and horizontal tabs | Ctrl+Shift+, |
+| Show or hide the favorites bar | Ctrl+Shift+B |
+| Bookmark the page or open bookmarks | Ctrl+D, Ctrl+Shift+O |
 | Open history, downloads or settings | Ctrl+H, Ctrl+J, Ctrl+, |
-| Go back or forward | Alt+Left, Alt+Right |
+| Back, forward or home | Alt+Left, Alt+Right, Alt+Home |
 | Reload or bypass cache | Ctrl+R, Ctrl+Shift+R |
 | Find on page, next or previous | Ctrl+F, F3, Shift+F3 |
 | Mute the current tab or print | Ctrl+M, Ctrl+P |
 | Zoom in, out or reset | Ctrl++, Ctrl+-, Ctrl+0 |
 | Enter or leave full screen | F11 |
 
-- Use the workspace menu to switch between Personal, Focus and Research or move the current tab. They share a browser profile. In horizontal mode the drop icon opens the menu.
-- Right-click a tab to pin, duplicate, mute, close, copy its address or display it beside the current page. Middle-click closes a tab. Right-click a new-tab shortcut to replace it with a recent bookmark.
-- In **Performance**, inspect which tabs are awake, sleeping or waiting to load. **Settings** offers a balanced five-minute delay, a one-minute delay, or no automatic sleep. The balanced policy also shortens the delay when memory pressure is high.
-- DuckDuckGo is the default search provider. Switch to Google or Bing in **Settings**. Prefix a query with `?` to force a search. Use `!p` for PubMed, `!s` for Google Scholar, `!w` for Wikipedia, `!d` for DuckDuckGo, `!g` for Google and `!b` for Bing. Enter a publication identifier such as `PMID:1234567` or `doi:10.1000/182` for direct navigation.
+- Use the workspace menu to switch between Personal, Focus and Research or move the current tab. You can rename each workspace. They share a browser profile. In horizontal mode the drop icon opens the menu.
+- Right-click a tab to pin, group, duplicate, mute, close, copy its address or display it beside the current page. Drag a tab onto a group heading to join it. Middle-click closes a tab. Right-click a site shortcut to change its web address.
+- In **Performance**, inspect which tabs are awake, sleeping or waiting to load. Choose a delay from one minute to one hour, keep specific sites awake or turn off automatic sleep. Balanced starts at five minutes and shortens the delay under high memory pressure.
+- DuckDuckGo is the default search provider. Switch to Google, Bing, PubMed, Google Scholar or Wikipedia in **Settings → Search**. Prefix a query with `?` to force a search. Use `!p` for PubMed, `!s` for Google Scholar, `!w` for Wikipedia, `!d` for DuckDuckGo, `!g` for Google and `!b` for Bing. Enter a publication identifier such as `PMID:1234567` or `doi:10.1000/182` for direct navigation.
 - Select the icon beside the address to check the current origin and connection. The shield enables an optional filter for a short list of third-party trackers. The filter starts off to preserve site compatibility. Search providers receive submitted queries. Local tab search does not need a network service.
 
 ## Data and limitations
 
-A restored workspace initially fetches only the selected document. Explicitly opened URLs load in batches. The browser may prepare one empty renderer while deferred tabs remain. [Session recovery](docs/adr/0002-session-lifecycle.md) restores up to 500 tabs, titles, URLs, workspaces, selection and pins. It cannot restore page memory, scroll position, form fields or an entire navigation stack. Recent changes can fall within the 250 ms save window.
+A restored workspace initially fetches only the selected document. Explicitly opened URLs load in batches. The browser may prepare one empty renderer while deferred tabs remain. [Session recovery](docs/adr/0002-session-lifecycle.md) restores up to 500 tabs, titles, URLs, workspaces, groups, selection and pins. It cannot restore page memory, scroll position, form fields or an entire navigation stack. Recent changes can fall within the 250 ms save window.
 
 The profile contains a local SQLite database, a Chromium data directory and an engine log. The database includes plain-text URLs, bookmarks, settings and up to 5,000 distinct history entries. Clearing history retains open tabs and bookmarks. Clearing cookies and HTTP cache leaves other site storage in place. Downloaded files stay wherever the user saved them. The downloads panel shows the current session.
 
@@ -81,7 +86,7 @@ python -m venv .scratch\test-env
 & .\.scratch\test-env\Scripts\python.exe -B scripts\package.py
 ```
 
-Tests cover Blood logic, native DLL calls, SQLite persistence, real navigation, page visibility, media-aware sleep, link handling, download bytes, session recovery and Windows resources. They use isolated profiles and local fixtures. The portable ZIP and a SHA-256 sidecar appear in `dist`.
+Tests cover Blood logic, native DLL calls, SQLite persistence, real navigation, page visibility, media-aware sleep, link handling, download bytes, session recovery and Windows resources, both tab layouts, preference upgrades and resets. They use isolated profiles and local fixtures. The portable ZIP and a SHA-256 sidecar appear in `dist`.
 
 The [tab comparison](benchmarks/README.md) and [Speedometer 3.1 harness](benchmarks/SPEEDOMETER.md) run separately. Use measurements from the same hardware and viewport to compare workloads. These tests cannot establish that one browser is faster on every website or operating system.
 

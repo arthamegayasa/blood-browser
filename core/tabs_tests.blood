@@ -15,6 +15,16 @@ test "cycling wraps in a workspace and closing prefers a neighbour" {
     assert choose_tab([], 0, 0, 0) == 0
 }
 
+test "closing toward the previous neighbour falls back to the next within the workspace" {
+    let spaces: Vec<u32> = [0, 1, 0, 1, 0]
+    assert choose_tab(spaces, 2, 0, 4) == 1
+    assert choose_tab(spaces, 0, 0, 4) == 3
+    assert choose_tab(spaces, 4, 0, 4) == 3
+    assert choose_tab(spaces, 1, 1, 4) == 4
+    assert choose_tab([1u32], 0, 1, 4) == 0
+    assert choose_tab(spaces, 2, 0, 5) == 0
+}
+
 test "sleep never displaces protected tabs and adapts to memory pressure" {
     for flag in [1u32, 2u32, 4u32, 8u32, 16u32] {
         assert !can_sleep(900_000, 99, flag, 1)
@@ -25,6 +35,17 @@ test "sleep never displaces protected tabs and adapts to memory pressure" {
     assert !can_sleep(300_000, 60, 0, 0)
     assert can_sleep(60_000, 30, 0, 2)
     assert !can_sleep(20_000, 99, 0, 1)
+}
+
+test "an explicit sleep delay is honored under pressure and never overrides protection" {
+    assert !can_sleep(899_999, 98, 0, 3)
+    assert can_sleep(900_000, 98, 0, 3)
+    assert !can_sleep(1_799_999, 1, 0, 4)
+    assert can_sleep(1_800_000, 1, 0, 4)
+    assert !can_sleep(3_599_999, 100, 0, 5)
+    assert can_sleep(3_600_000, 100, 0, 5)
+    assert !can_sleep(3_600_000, 100, 128, 5)
+    assert !can_sleep(3_600_000, 100, 0, 6)
 }
 
 test "launch favors the first page but drains the queue behind slow sites" {

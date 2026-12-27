@@ -1,7 +1,89 @@
 #include "browser.h"
 #include "pulse.h"
 
+#include <cmath>
+#include <limits>
+
+#include "include/cef_request_context.h"
+
 namespace blood {
+namespace {
+double ZoomLevel(int percent) { return std::log(percent / 100.0) / std::log(1.2); }
+
+void ApplyProfilePreferences(const Preferences& prefs) {
+  // Chrome's profile font defaults take precedence over CefBrowserSettings
+  // for ordinary documents. Set them once per change, before creating views.
+  const auto context = CefRequestContext::GetGlobalContext();
+  if (!context) return;
+  const auto set = [&](const char* key, Pref id) {
+    auto current = context->GetPreference(key);
+    const int size = prefs.Get(id);
+    if (!current || current->GetType() != VTYPE_INT || current->GetInt() == size ||
+        !context->CanSetPreference(key))
+      return;
+    CefString error;
+    auto value = CefValue::Create();
+    value->SetInt(size);
+    context->SetPreference(key, value, error);
+  };
+  set("webkit.webprefs.default_font_size", Pref::FontSize);
+  set("webkit.webprefs.minimum_font_size", Pref::MinFont);
+
+  // Chromium keys the profile's root storage partition as "x". Keep only its
+  // default in sync so a previous default does not become a site override on
+  // restart. Leave Chromium's separate per-host zoom dictionary untouched.
+  constexpr auto key = "partition.default_zoom_level";
+  auto value = context->GetPreference(key);
+  if (!value || value->GetType() != VTYPE_DICTIONARY || !context->CanSetPreference(key)) return;
+  auto defaults = value->GetDictionary();
+  const auto level = ZoomLevel(prefs.Get(Pref::PageZoom));
+  if (!defaults || defaults->IsReadOnly() || std::abs(defaults->GetDouble("x") - level) < .0001) return;
+  if (level == 0)
+    defaults->Remove("x");
+  else
+    defaults->SetDouble("x", level);
+  CefString error;
+  context->SetPreference(key, value, error);
+}
+
+bool KeepAwake(const Text& url, const Preferences& prefs) {
+  const auto& list = prefs.TextFor(Pref::KeepAwake);
+  if (list.empty() || url.empty()) return false;
+  CefURLParts parts;
+  if (!CefParseURL(url, parts)) return true;
+  auto host = CefString(&parts.host).ToString();
+  if (host.ends_with('.')) host.pop_back();
+  const auto domains = CefString(list).ToString();
+  return bb_keep_awake(reinterpret_cast<const uint8_t*>(host.data()), host.size(),
+                       reinterpret_cast<const uint8_t*>(domains.data()), domains.size()) ||
+         blood_last_trap_code();
+}
+
+void ApplyDefaultZoom(Tab& tab, int percent, bool reset = false) {
+  if (!tab.web || tab.closing || !tab.web->IsValid()) return;
+  auto host = tab.web->GetHost();
+  const auto current = host->GetZoomLevel();
+  // CEF may have restored a site-specific zoom. Only follow the preference
+  // for tabs still at the engine default or the size we applied previously.
+  constexpr double epsilon = .0001;
+  const auto engineDefault = host->GetDefaultZoomLevel();
+  if (!reset && std::abs(current - engineDefault) > epsilon &&
+      (!tab.zoomApplied || std::abs(current - tab.defaultZoom) > epsilon)) {
+    tab.zoomApplied = false;
+    return;
+  }
+  tab.defaultZoom = ZoomLevel(percent);
+  tab.zoomApplied = true;
+  if (std::abs(current - tab.defaultZoom) <= epsilon) return;
+  // CEF reserves 0.0 for its startup default. When that default has just
+  // changed, request a nonzero level whose 1.2^level still rounds to 1.0.
+  if (percent == 100 && std::abs(engineDefault) > epsilon)
+    host->SetZoomLevel(std::numeric_limits<double>::epsilon());
+  else
+    host->SetZoomLevel(tab.defaultZoom);
+}
+}  // namespace
+
 Tab* Browser::Get(int id) {
   if (id == kSpare) return spare_.get();
   for (auto& tab : tabs_)
@@ -29,24 +111,8 @@ int Browser::Choose(int from, int space, TabChoice action) const {
 }
 
 void Browser::StartTabs(const Launch& launch) {
-  restoring_ = store_.Setting(L"restore", L"1") == L"1";
-  dark_ = store_.Setting(L"dark", L"1") == L"1";
-  horizontal_ = store_.Setting(L"horizontal") == L"1";
-  artwork_ = store_.Setting(L"artwork", L"1") == L"1";
-  shield->enabled = store_.Setting(L"shield") == L"1";
-  engine_ = std::clamp(_wtoi(store_.Setting(L"engine").c_str()), 0, 2);
-  sleepMode_ = std::clamp(_wtoi(store_.Setting(L"sleep", L"1").c_str()), 0, 2);
-  favorites_ = store_.Bookmarks(15);
-  quick_ = {{L"https://www.google.com/", L"Google"},
-            {L"https://www.youtube.com/", L"YouTube"},
-            {L"https://github.com/", L"GitHub"},
-            {L"https://en.wikipedia.org/", L"Wikipedia"},
-            {L"https://pubmed.ncbi.nlm.nih.gov/", L"PubMed"},
-            {L"https://scholar.google.com/", L"Scholar"}};
-  for (size_t i = 0; i < quick_.size(); ++i) {
-    auto url = store_.Setting(L"quick" + std::to_wstring(i));
-    if (WebUrl(url)) quick_[i] = {url, Host(url)};
-  }
+  ApplyProfilePreferences(prefs_);
+  appliedZoom_ = prefs_.Get(Pref::PageZoom);
   Session session;
   if (restoring_) {
     session = store_.LoadSession();
@@ -63,19 +129,28 @@ void Browser::StartTabs(const Launch& launch) {
     if (session.tabs.size() == restoredCount) session.active = static_cast<int>(restoredCount);
     session.tabs.push_back({url, {}});
   }
+  if (session.tabs.empty() && prefs_.Get(Pref::Startup) == 2) {
+    const auto& home = prefs_.TextFor(Pref::HomeUrl);
+    if (WebUrl(home)) session.tabs.push_back({home, {}});
+  }
   if (session.tabs.empty()) session.tabs.emplace_back();
   if (session.tabs.size() > kMaxTabs) session.tabs.resize(kMaxTabs);
   const int index = std::clamp(session.active, 0, static_cast<int>(session.tabs.size()) - 1);
   for (auto& record : session.tabs) {
     if (!record.url.empty() && !WebUrl(record.url)) record = {};
     record.workspace = std::clamp(record.workspace, 0, kLastWorkspace);
+    if (record.pinned || record.group.size() > 40 || !IsPlainText(record.group)) record.group.clear();
     Add(std::move(record), false, false);
   }
-  Activate(tabs_[index]->id, false);
+  const int selected = tabs_[index]->id;
   for (size_t i = 0; i < tabs_.size(); ++i) {
-    if (tabs_[i]->id != active_ && bb_initial_state(static_cast<uint32_t>(i), index, i < restoredCount))
+    if (tabs_[i]->id != selected && bb_initial_state(static_cast<uint32_t>(i), index, i < restoredCount))
       startup_.push_back(tabs_[i]->id);
   }
+  // A 0.1 session can have reopened pins after ordinary tabs. Bind launch
+  // decisions to IDs before restoring the visible and keyboard order.
+  if (restoredCount) OrderPins();
+  Activate(selected, false);
   ScheduleStartup();
   if (Active()->page.url.empty()) SetFocus(search_);
 }
@@ -143,12 +218,32 @@ int Browser::Add(SessionTab record, bool select, bool load) {
     return 0;
   }
   int id = ++nextId_;
-  tabs_.push_back(std::make_unique<Tab>(id, std::move(record)));
-  auto& t = *tabs_.back();
+  auto where = tabs_.end();
+  // Startup and relaunch batches keep their existing order. Manual additions
+  // stay on their own side of the pinned partition, even after reopening.
+  if (load) {
+    auto current = Active();
+    bool adjacent =
+        prefs_.Get(Pref::NewTabPosition) && current && current->page.workspace == record.workspace;
+    if (!record.group.empty()) {
+      // An existing group takes precedence over adjacency to a selected pin.
+      where = GroupEnd(record.workspace, record.group, tabs_.end());
+    } else if (record.pinned || (adjacent && current->page.pinned)) {
+      where = std::find_if(tabs_.begin(), tabs_.end(), [](const auto& tab) { return !tab->page.pinned; });
+    } else if (adjacent) {
+      // Keep the session's traversal order equal to the grouped visual order.
+      record.group = current->page.group;
+      where = tabs_.begin() + Index(active_) + 1;
+    }
+  }
+  auto& t = **tabs_.insert(where, std::make_unique<Tab>(id, std::move(record)));
   t.idleSince = GetTickCount64();
   if (select)
     Activate(id);
   else if (load) {
+    // Background links never call Activate. Rebuild the cached rows without
+    // scrolling the sidebar or moving focus away from the current document.
+    if (panel_ != Panel::Settings) LayoutStrip();
     Load(t);
     SaveSoon();
     Redraw();
@@ -158,6 +253,7 @@ int Browser::Add(SessionTab record, bool select, bool load) {
 
 void Browser::Load(Tab& t) {
   if (t.web || t.creating || t.page.url.empty() || t.closing || shuttingDown_) return;
+  t.keepAwake = KeepAwake(t.page.url, prefs_);
   if (t.id != kSpare && spare_ && spare_->web && !spare_->loading && !spare_->closing &&
       spare_->error.empty()) {
     *spareKey_ = t.id;
@@ -180,6 +276,10 @@ void Browser::Load(Tab& t) {
   info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
   CefBrowserSettings settings;
   settings.background_color = dark_ ? CefColorSetARGB(255, 24, 24, 28) : CefColorSetARGB(255, 255, 255, 255);
+  settings.default_font_size = prefs_.Get(Pref::FontSize);
+  settings.minimum_font_size = prefs_.Get(Pref::MinFont);
+  if (!prefs_.Get(Pref::Images)) settings.image_loading = STATE_DISABLED;
+  if (!prefs_.Get(Pref::Javascript)) settings.javascript = STATE_DISABLED;
   t.creating = t.loading = true;
   auto key = t.id == kSpare ? spareKey_ : std::make_shared<int>(t.id);
   if (!CefBrowserHost::CreateBrowser(info, MakeClient(*this, key), t.page.url, settings, nullptr, nullptr)) {
@@ -253,7 +353,7 @@ void Browser::Navigate(const Text& url) {
 
 void Browser::Go(HWND edit) {
   const auto raw = ReadEdit(edit);
-  if (!raw.empty()) Navigate(Resolve(raw, engine_));
+  if (!raw.empty()) Navigate(Resolve(raw, engine_, prefs_.Get(Pref::SearchShortcuts) != 0));
 }
 
 void Browser::SetCaption() {
@@ -275,6 +375,8 @@ void Browser::AddressChanged(int id, const Text& url) {
   if (!t || !WebUrl(url) || shuttingDown_) return;
   if (t->icon && Origin(t->icon->url) != Origin(url)) t->icon.reset();
   t->page.url = url;
+  t->keepAwake = KeepAwake(url, prefs_);
+  ApplyDefaultZoom(*t, appliedZoom_);
   if (id == active_ && !editing_) EditAddress();
   SaveSoon();
   RedrawTab(id);
@@ -283,7 +385,8 @@ void Browser::AddressChanged(int id, const Text& url) {
 void Browser::Loaded(int id) {
   auto t = Get(id);
   if (t && !shuttingDown_ && !t->closing && t->error.empty() && WebUrl(t->page.url)) {
-    if (t->committed && !store_.Visit({t->page.url, DisplayName(t->page)})) Notify(L"Could not save history");
+    if (t->committed && prefs_.Get(Pref::History) && !store_.Visit({t->page.url, DisplayName(t->page)}))
+      Notify(L"Could not save history");
     t->committed = false;
     // Let the active page paint before starting a spare renderer.
     if (Visible(id)) {
@@ -301,7 +404,8 @@ void Browser::PrepareRenderer() {
   MEMORYSTATUSEX memory{};
   memory.dwLength = sizeof(memory);
   if (!GlobalMemoryStatusEx(&memory)) return;
-  if (!bb_can_prepare(deferred, startup_.size(), memory.dwMemoryLoad, sleepMode_)) {
+  if (!prefs_.Get(Pref::Prepare) ||
+      !bb_can_prepare(deferred, startup_.size(), memory.dwMemoryLoad, sleepMode_)) {
     if (spare_ && spare_->web && !spare_->closing) {
       spare_->closing = true;
       spare_->web->GetHost()->CloseBrowser(true);
@@ -311,6 +415,35 @@ void Browser::PrepareRenderer() {
     spareKey_ = std::make_shared<int>(kSpare);
     Load(*spare_);
   }
+}
+
+void Browser::RefreshPagePreferences() {
+  ApplyProfilePreferences(prefs_);
+  // A spare inherits web settings at creation. Never hand an old spare to a
+  // new tab after the user has changed a content or font setting.
+  if (spare_ && !spare_->closing) {
+    spare_->closing = true;
+    if (spare_->web)
+      spare_->web->GetHost()->CloseBrowser(true);
+    else if (!spare_->creating) {
+      spare_.reset();
+      spareKey_.reset();
+    }
+  }
+  if (prefs_.Get(Pref::Prepare)) SetTimer(window_, kPrepare, 225, nullptr);
+  const auto zoom = prefs_.Get(Pref::PageZoom);
+  for (auto& tab : tabs_) {
+    if (tab->closing || (!tab->web && !tab->creating)) continue;
+    if (zoom != appliedZoom_) ApplyDefaultZoom(*tab, zoom);
+    tab->keepAwake = KeepAwake(tab->page.url, prefs_);
+    if (!sleepMode_ || tab->keepAwake) Resume(*tab);
+  }
+  appliedZoom_ = zoom;
+}
+
+void Browser::ResetPageZoom(Tab& tab) {
+  ApplyDefaultZoom(tab, appliedZoom_, true);
+  Notify(L"Zoom " + std::to_wstring(appliedZoom_) + L"%");
 }
 
 void Browser::Focused(int id) {
@@ -383,9 +516,9 @@ void Browser::Remove(int id) {
     if (undo_.size() > 30) undo_.pop_back();
   }
   const auto other = Get(split_);
-  const int next = other && !other->closing && active_ == id
-                       ? split_
-                       : Choose(id, record.workspace, TabChoice::AfterClose);
+  const auto neighbor = prefs_.Get(Pref::AfterClose) ? TabChoice::PreviousAfterClose : TabChoice::AfterClose;
+  const int next =
+      other && !other->closing && active_ == id ? split_ : Choose(id, record.workspace, neighbor);
   if (split_ == id || active_ == id) split_ = 0;
   tabs_.erase(tabs_.begin() + index);
   if (!Active() || Active()->closing) {
@@ -410,6 +543,10 @@ void Browser::Remove(int id) {
 
 void Browser::Exit() {
   if (shuttingDown_) return;
+  if (prefs_.Get(Pref::ConfirmClose) && tabs_.size() > 1 &&
+      MessageBoxW(window_, (L"Close all " + std::to_wstring(tabs_.size()) + L" tabs?").c_str(),
+                  L"Close Blood?", MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION) != IDYES)
+    return;
   if (Downloading() && MessageBoxW(window_, L"Closing Blood will stop active downloads. Close anyway?",
                                    L"Downloads in progress", MB_YESNO | MB_DEFBUTTON2) != IDYES)
     return;
@@ -464,8 +601,9 @@ void Browser::CancelExit(int id) {
 }
 
 uint32_t Browser::SleepProtection(const Tab& t) const {
-  return Visible(t.id) | (t.page.pinned << 1) | (t.loading << 2) | (t.capturing << 3) |
-         (Downloading(t.id) << 4) | (t.closing << 5) | (!t.error.empty() << 6);
+  // Opening Settings temporarily hides both panes without deactivating them.
+  return (active_ == t.id || split_ == t.id) | (t.page.pinned << 1) | (t.loading << 2) | (t.capturing << 3) |
+         (Downloading(t.id) << 4) | (t.closing << 5) | (!t.error.empty() << 6) | (t.keepAwake << 7);
 }
 
 void Browser::Freeze(Tab& t) {

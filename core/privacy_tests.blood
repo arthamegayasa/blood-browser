@@ -7,6 +7,19 @@ test "filter respects DNS label boundaries and excludes the site itself" {
     assert !tracker("domain.org", "")
 }
 
+test "sleep exceptions protect the canonical host and only actual subdomains" {
+    let hosts = "site.org,docs.example.com,127.0.0.1"
+    assert sleep_exception("site.org", hosts)
+    assert sleep_exception("video.site.org", hosts)
+    assert sleep_exception("www.docs.example.com", hosts)
+    assert sleep_exception("127.0.0.1", hosts)
+    assert !sleep_exception("not-site.org", hosts)
+    assert !sleep_exception("site.org.example.com", hosts)
+    assert !sleep_exception("example.com", hosts)
+    assert !sleep_exception("docs.example.org", hosts)
+    assert !sleep_exception("elsewhere.example", "")
+}
+
 test "only explicit device requests on the active trusted main origin may prompt" {
     for request in [1u32, 2u32, 3u32] {
         assert media_prompt(request, 15)
@@ -17,4 +30,15 @@ test "only explicit device requests on the active trusted main origin may prompt
     for other in [0u32, 4u32, 8u32, 11u32] {
         assert !media_prompt(other, 15)
     }
+}
+
+test "a blocked device denies the entire request without changing the other device" {
+    assert !media_prompt(1, 15 + 16)
+    assert media_prompt(2, 15 + 16)
+    assert !media_prompt(3, 15 + 16)
+    assert media_prompt(1, 15 + 32)
+    assert !media_prompt(2, 15 + 32)
+    assert !media_prompt(3, 15 + 32)
+    assert !media_prompt(2, 14 + 16)
+    assert !media_prompt(1, 15 + 64)
 }

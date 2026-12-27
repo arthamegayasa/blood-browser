@@ -118,7 +118,7 @@ class SessionTests(unittest.TestCase):
             with Browser("Blood", folder, []) as app:
                 ready(app)
                 _, h = size(app)
-                click(app, 75, h - 143)
+                click(app, 33, h - 27)
                 enter(app, 12, "Oldest bookmark")
                 wait_title(app, "Workspace 0")
                 self.assertEqual(text(app), pages.urls[0])
@@ -150,7 +150,7 @@ class SessionTests(unittest.TestCase):
                 full = pages.sizes[0][0]
                 w, _ = size(app)
                 start = time.perf_counter()
-                click(app, w-192, 28)
+                click(app, w-190, 28)
                 self.assertEqual(pages.wait_frame(start, previous=0)[0], 1)
                 time.sleep(.25)
                 # Both Chromium widgets must match the new pane widths. A
@@ -158,7 +158,7 @@ class SessionTests(unittest.TestCase):
                 for i in (0, 1):
                     self.assertAlmostEqual(pages.sizes[i][0], full / 2, delta=4)
                 self.assertTrue(title(app).startswith("Workspace 0"))
-                click(app, w-192, 28)
+                click(app, w-190, 28)
                 time.sleep(.2)
                 active = 0 if title(app).startswith("Workspace 0") else 1
                 start = time.perf_counter()

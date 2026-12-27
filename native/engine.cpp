@@ -1,4 +1,5 @@
 #include "browser.h"
+#include "download_policy.h"
 #include "pulse.h"
 
 namespace blood {
@@ -80,7 +81,9 @@ class Client final : public CefClient,
         return false;
       uint32_t flags = owner_.Foreground(id_) | (frame->IsMain() << 1) |
                        ((site == Origin(frame->GetURL().ToWString()) && site == Origin(t->page.url)) << 2) |
-                       ((site.starts_with(L"https://") && Secure(web)) << 3);
+                       ((site.starts_with(L"https://") && Secure(web)) << 3) |
+                       ((owner_.prefs().Get(Pref::Microphone) != 0) << 4) |
+                       ((owner_.prefs().Get(Pref::Camera) != 0) << 5);
       return bb_media_prompt(requested, flags) && !blood_last_trap_code();
     };
     if (canAsk()) {
@@ -285,21 +288,30 @@ class Client final : public CefClient,
   void OnFindResult(Web, int, int count, const CefRect&, int active, bool final) override {
     if (final) owner_.FindResult(id_, active, count);
   }
-  bool OnBeforeDownload(Web, CefRefPtr<CefDownloadItem> item, const CefString&,
+  bool OnBeforeDownload(Web, CefRefPtr<CefDownloadItem> item, const CefString& suggested,
                         CefRefPtr<CefBeforeDownloadCallback> callback) override {
-    if (auto t = owner_.Get(id_);
-        t && item->IsValid() &&
-        (t->page.url == item->GetOriginalUrl().ToWString() || t->page.url == item->GetURL().ToWString())) {
+    if (!item->IsValid()) return false;
+    if (auto t = owner_.Get(id_); t && (t->page.url == item->GetOriginalUrl().ToWString() ||
+                                        t->page.url == item->GetURL().ToWString())) {
       t->attachment = true;
       owner_.SaveSoon();
     }
-    // Ask for a destination on every download. Never auto-open downloaded files.
-    callback->Continue(CefString(), true);
+    const auto& prefs = owner_.prefs();
+    auto target = downloads_.Begin(item->GetId(), prefs.TextFor(Pref::DownloadFolder), suggested.ToWString(),
+                                   prefs.Get(Pref::AskDownload) != 0);
+    callback->Continue(target.path, target.ask);
+    if (prefs.Get(Pref::ShowDownloads)) owner_.ShowDownloads();
     return true;
   }
   void OnDownloadUpdated(Web, CefRefPtr<CefDownloadItem> item,
                          CefRefPtr<CefDownloadItemCallback> callback) override {
-    owner_.UpdateDownload(id_, item, callback);
+    if (!item->IsValid()) return;
+    Text saved;
+    if (item->IsComplete() || item->IsCanceled() || item->IsInterrupted())
+      saved = downloads_.Finish(item->GetId(), item->IsComplete());
+    owner_.UpdateDownload(id_, item, callback, saved);
+    if (!saved.empty() && saved == item->GetFullPath().ToWString())
+      owner_.Notify(L"File saved in a subfolder. See Downloads.");
   }
 
  private:
@@ -308,6 +320,7 @@ class Client final : public CefClient,
   std::shared_ptr<int> key_;
   const int& id_;
   std::shared_ptr<Shield> shield_;
+  DownloadPolicy downloads_;
   IMPLEMENT_REFCOUNTING(Client);
 };
 

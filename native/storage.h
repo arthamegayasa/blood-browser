@@ -2,7 +2,9 @@
 
 #include <climits>
 #include <filesystem>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct sqlite3;
@@ -13,6 +15,7 @@ struct SessionTab {
   std::wstring url, title;
   bool pinned = false;
   int workspace = 0;
+  std::wstring group = {};
 };
 
 struct Session {
@@ -48,6 +51,9 @@ class Storage {
 
   bool SetSetting(const std::wstring& key, const std::wstring& value) noexcept;
   std::wstring Setting(const std::wstring& key, const std::wstring& fallback = L"") noexcept;
+  bool SetSettings(const std::vector<std::pair<std::wstring, std::wstring>>& values,
+                   bool clearSession = false) noexcept;
+  std::map<std::wstring, std::wstring> Settings() noexcept;
   std::wstring Error() const noexcept;
 
  private:

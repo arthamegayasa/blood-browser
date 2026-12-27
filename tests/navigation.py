@@ -19,7 +19,7 @@ class NavigationTests(unittest.TestCase):
                 pages.wait_frame(app.start)
                 wait_title(app, "Workspace 0")
                 scale = user.GetDpiForWindow(int(app.window)) / 96
-                point = round(363 * scale) | (round(28 * scale) << 16)
+                point = round(371 * scale) | (round(28 * scale) << 16)
                 win32gui.PostMessage(app.window, win32con.WM_LBUTTONUP, 0, point)
                 dlg = until(lambda: save_dialog(app), message="No site information dialog")
                 self.assertEqual(win32gui.GetWindowText(dlg), "Site information")
@@ -60,7 +60,7 @@ class NavigationTests(unittest.TestCase):
                 try:
                     self.assertTrue(pending.wait(4), "Missing frame request")
                     time.sleep(.15)
-                    click(app, 320, 28)
+                    click(app, 330, 28)
                     self.assertTrue(reloaded.wait(3), "Reload only stopped the iframe")
                 finally:
                     release.set()
@@ -86,7 +86,7 @@ class NavigationTests(unittest.TestCase):
                     enter(app, 10, pages.urls[1])
                     self.assertTrue(pending.wait(4), "Missing top-level request")
                     time.sleep(.15)
-                    click(app, 320, 28)
+                    click(app, 330, 28)
                     time.sleep(.15)
                 finally:
                     release.set()
@@ -111,10 +111,10 @@ class NavigationTests(unittest.TestCase):
                     self.assertTrue(title(app).startswith("Workspace 0"))
                 enter(app, 10, pages.urls[1])
                 wait_title(app, "Workspace 1")
-                click(app, 252, 28)
+                click(app, 262, 28)
                 wait_title(app, "Workspace 0")
                 self.assertEqual(text(app), pages.urls[0])
-                click(app, 286, 28)
+                click(app, 296, 28)
                 wait_title(app, "Workspace 1")
                 self.assertEqual(text(app), pages.urls[1])
                 app.close()

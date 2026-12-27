@@ -75,7 +75,7 @@ def sample(count):
                 "loaded_before_input": len(fixture.ready),
             }
             start = CLOCK()
-            click(hwnd, 194, 171)
+            click(hwnd, 211, 73)
             edit = win32gui.GetDlgItem(hwnd, 12)
             if not win32gui.IsWindowVisible(edit):
                 raise RuntimeError("Tab search did not appear")
@@ -89,7 +89,7 @@ def sample(count):
                 raise RuntimeError("Last restored tab was not selected")
             result["selected_page_ms"] = round(1000 * (stamp - start), 2)
             start = CLOCK()
-            click(hwnd, 65, 130)
+            click(hwnd, 65, 114)
             if not win32gui.IsWindowVisible(win32gui.GetDlgItem(hwnd, 11)):
                 raise RuntimeError("New tab search did not appear")
             result["new_tab_ms"] = round(1000 * (CLOCK() - start), 2)

@@ -4,13 +4,18 @@
 
 #include <cmath>
 
-#include "include/cef_cookie.h"
-
 namespace blood {
 using A = Action;
 using P = Panel;
 
-Text Browser::EngineName() const { return std::array<Text, 3>{L"DuckDuckGo", L"Google", L"Bing"}[engine_]; }
+Text Browser::Binding(Action action) const {
+  const bool edge = prefs_.Get(Pref::EdgeKeys) != 0;
+  if (action == A::Commands) return edge ? L"Ctrl+Shift+P" : L"Ctrl+K";
+  if (action == A::Bookmarks) return edge ? L"Ctrl+Shift+O" : L"Ctrl+B";
+  if (action == A::Tabs) return edge ? L"Ctrl+Shift+A" : L"Ctrl+E";
+  if (action == A::ShowFavorites) return edge ? L"Ctrl+Shift+B" : L"Ctrl+Alt+F";
+  return L"";
+}
 
 void Browser::Schedule(A action, int param) {
   PostMessageW(window_, kCommand, static_cast<WPARAM>(action), param);
@@ -18,7 +23,17 @@ void Browser::Schedule(A action, int param) {
 
 bool Browser::Keys(int key, bool ctrl, bool shift, bool alt) {
   A cmd = A::None;
+  const bool edge = prefs_.Get(Pref::EdgeKeys) != 0;
+  if (panel_ == P::Settings) {
+    if (!alt) return SettingsKey(key, ctrl, shift);
+    if (ctrl || key != VK_LEFT) return false;
+    SetPanel(P::None);
+    return true;
+  }
+  if (alt && ctrl && key == 'B') cmd = A::ToggleSidebar;
+  if (alt && ctrl && key == 'F') cmd = A::ShowFavorites;
   if (alt && !ctrl) {
+    if (key == 'F' || key == 'E') cmd = A::Menu;
     if (key == VK_LEFT) cmd = A::Back;
     if (key == VK_RIGHT) cmd = A::Forward;
     if (key == VK_HOME) cmd = A::Home;
@@ -35,10 +50,10 @@ bool Browser::Keys(int key, bool ctrl, bool shift, bool alt) {
         cmd = A::CloseTab;
         break;
       case 'K':
-        cmd = A::Commands;
+        cmd = shift ? A::Duplicate : edge ? A::Address : A::Commands;
         break;
       case 'E':
-        cmd = A::Tabs;
+        cmd = edge ? A::Address : A::Tabs;
         break;
       case 'A':
         if (shift) cmd = A::Tabs;
@@ -53,7 +68,13 @@ bool Browser::Keys(int key, bool ctrl, bool shift, bool alt) {
         cmd = A::Bookmark;
         break;
       case 'B':
-        cmd = shift ? A::ToggleSidebar : A::Bookmarks;
+        if (shift)
+          cmd = edge ? A::ShowFavorites : A::SwitchLayout;
+        else if (!edge)
+          cmd = A::Bookmarks;
+        break;
+      case 'O':
+        if (shift) cmd = A::Bookmarks;
         break;
       case 'H':
         cmd = A::History;
@@ -62,13 +83,13 @@ bool Browser::Keys(int key, bool ctrl, bool shift, bool alt) {
         cmd = A::Downloads;
         break;
       case 'P':
-        cmd = A::Print;
+        cmd = shift ? A::Commands : A::Print;
         break;
       case 'M':
         cmd = A::Mute;
         break;
       case VK_OEM_COMMA:
-        cmd = A::Settings;
+        cmd = shift ? A::SwitchLayout : A::Settings;
         break;
       case VK_OEM_PLUS:
       case VK_ADD:
@@ -105,6 +126,7 @@ bool Browser::Keys(int key, bool ctrl, bool shift, bool alt) {
         }
     }
   } else if (!alt) {
+    if (key == VK_F4 && !shift) cmd = A::Address;
     if (key == VK_F5) cmd = shift ? A::ReloadHard : A::Reload;
     if (key == VK_F11) cmd = A::Fullscreen;
     if (key == VK_F3) cmd = shift ? A::FindPrev : A::FindNext;
@@ -169,7 +191,7 @@ void Browser::FindResult(int id, int active, int count) {
 }
 
 void Browser::UpdateDownload(int id, CefRefPtr<CefDownloadItem> item,
-                             CefRefPtr<CefDownloadItemCallback> callback) {
+                             CefRefPtr<CefDownloadItemCallback> callback, const Text& savedPath) {
   if (shuttingDown_ || !item->IsValid()) return;
   auto it =
       std::find_if(downloads_.begin(), downloads_.end(), [&](auto& d) { return d.id == item->GetId(); });
@@ -178,7 +200,7 @@ void Browser::UpdateDownload(int id, CefRefPtr<CefDownloadItem> item,
     it->id = item->GetId();
     it->tab = id;
   }
-  it->path = item->GetFullPath().ToWString();
+  it->path = savedPath.empty() ? item->GetFullPath().ToWString() : savedPath;
   it->name = it->path.empty() ? item->GetSuggestedFileName().ToWString()
                               : std::filesystem::path(it->path).filename().wstring();
   it->running = item->IsInProgress();
@@ -196,18 +218,29 @@ bool Browser::Downloading(int id) const {
   return false;
 }
 
+void Browser::ShowDownloads() {
+  if (!shuttingDown_ && panel_ != P::Downloads && panel_ != P::Settings) SetPanel(P::Downloads);
+}
+
 void Browser::SetPanel(P mode) {
   if (finding_) SetFind(false);
+  if (mode != P::None && fullscreen_) ToggleFullscreen();
+  const bool leavingSettings = panel_ == P::Settings;
   if (panel_ == mode) mode = P::None;
   panel_ = mode;
   selected_ = panelOffset_ = 0;
   changingEdit_ = true;
   SetWindowTextW(filter_, L"");
   changingEdit_ = false;
+  if (mode == P::Settings) {
+    settings_ = {};
+    SettingsRows();
+  }
   if (mode == P::Bookmarks || mode == P::Commands) favorites_ = store_.Bookmarks();
   if (mode == P::History || mode == P::Commands) history_ = store_.History(5000);
   BuildRows();
   Layout();
+  if (leavingSettings) PositionTabs();
   if (mode == P::None)
     FocusPage();
   else
@@ -216,7 +249,7 @@ void Browser::SetPanel(P mode) {
 
 void Browser::BuildRows() {
   rows_.clear();
-  if (panel_ == P::None) return;
+  if (panel_ == P::None || panel_ == P::Settings) return;
   const Text q = ReadEdit(filter_);
   using Match = std::pair<int, Row>;
   std::vector<Match> items;
@@ -228,8 +261,21 @@ void Browser::BuildRows() {
     add(L"New tab", L"Ctrl+T", A::NewTab);
     add(L"Reopen closed tab", L"Ctrl+Shift+T", A::Reopen);
     add(L"Split view", L"Ctrl+\\", A::Split);
-    add(L"Search open tabs", L"Ctrl+E", A::Tabs);
-    add(L"Bookmarks", L"Ctrl+B", A::Bookmarks);
+    add(L"Search open tabs", Binding(A::Tabs), A::Tabs);
+    add(L"Bookmarks", Binding(A::Bookmarks), A::Bookmarks);
+    add(L"Toggle favorites bar", Binding(A::ShowFavorites), A::ShowFavorites);
+    add(L"Toggle compact sidebar", L"Ctrl+Alt+B", A::ToggleSidebar);
+    add(L"Pin or unpin tab", L"Keep this tab in front", A::Pin);
+    add(L"Name tab group", L"Group the current tab", A::NameGroup);
+    if (Active() && !Active()->page.group.empty())
+      add(L"Remove from group", Active()->page.group, A::Ungroup);
+    add(L"Move tab earlier", L"Reorder tabs", A::MoveEarlier);
+    add(L"Move tab later", L"Reorder tabs", A::MoveLater);
+    for (int i = 0; i <= kLastWorkspace; ++i) {
+      if (i == Workspace()) continue;
+      add(L"Switch to " + WorkspaceName(i), L"Workspace", A::Workspace, i);
+      add(L"Move tab to " + WorkspaceName(i), L"Workspace", A::SendToSpace, i);
+    }
     add(L"History", L"Ctrl+H", A::History);
     add(L"Downloads", L"Ctrl+J", A::Downloads);
     add(L"Performance", L"Manage sleeping tabs", A::Performance);
@@ -237,7 +283,8 @@ void Browser::BuildRows() {
     add(L"Switch tab layout", L"Vertical or horizontal", A::SwitchLayout);
     add(L"Print page", L"Ctrl+P", A::Print);
   }
-  if (panel_ == P::Tabs || panel_ == P::Commands || panel_ == P::Performance) {
+  const bool combined = panel_ == P::Commands;
+  if (panel_ == P::Tabs || (combined && prefs_.Get(Pref::SuggestTabs)) || panel_ == P::Performance) {
     int awake = 0, sleeping = 0, deferred = 0;
     const auto start = items.size();
     for (const auto& t : tabs_) {
@@ -262,6 +309,10 @@ void Browser::BuildRows() {
         sub = Visible(t->id) ? L"In view" : L"Awake";
         ++awake;
       }
+      if (panel_ != P::Performance) {
+        sub = WorkspaceName(t->page.workspace) + (t->page.group.empty() ? L"" : L" · " + t->page.group) +
+              L" · " + sub;
+      }
       if (!t->page.url.empty()) sub += L"  ·  " + t->page.url;
       add(DisplayName(t->page), sub, A::Activate, t->id);
     }
@@ -274,9 +325,9 @@ void Browser::BuildRows() {
       std::rotate(items.begin() + start, items.begin() + summary, items.end());
     }
   }
-  if (panel_ == P::Bookmarks || panel_ == P::Commands)
+  if (panel_ == P::Bookmarks || (combined && prefs_.Get(Pref::SuggestBookmarks)))
     for (auto& l : favorites_) add(l.title, l.url, A::SelectRow, 0, l.url);
-  if (panel_ == P::History || panel_ == P::Commands)
+  if (panel_ == P::History || (combined && prefs_.Get(Pref::SuggestHistory)))
     for (auto& l : history_) add(l.title, l.url, A::SelectRow, 0, l.url);
   if (panel_ == P::Downloads) {
     for (size_t i = 0; i < downloads_.size(); ++i) {
@@ -292,23 +343,6 @@ void Browser::BuildRows() {
           static_cast<int>(i));
     }
   }
-  if (panel_ == P::Settings) {
-    add(L"Search engine", EngineName(), A::CycleEngine);
-    add(L"Restore last session", restoring_ ? L"On · Load tabs as needed" : L"Off · Open a new tab",
-        A::ToggleRestore);
-    add(L"Memory saver",
-        std::array<Text, 3>{L"Off", L"Balanced · 5 minutes", L"Early · 1 minute"}[sleepMode_],
-        A::ToggleSleep);
-    add(L"Tracker blocking",
-        (shield->enabled ? L"On  ·  " : L"Off  ·  ") + std::to_wstring(shield->blocked.load()) +
-            L" blocked this session",
-        A::ToggleBlock);
-    add(L"Tab layout", horizontal_ ? L"Horizontal" : L"Vertical", A::SwitchLayout);
-    add(L"Appearance", dark_ ? L"Dark" : L"Light", A::ToggleTheme);
-    add(L"New tab artwork", artwork_ ? L"On" : L"Off", A::ToggleArtwork);
-    add(L"Clear browsing history", L"Keep bookmarks and open tabs", A::ClearHistory);
-    add(L"Clear cookies and cache", L"Signs you out of websites", A::ClearData);
-  }
   std::stable_sort(items.begin(), items.end(), [](auto& a, auto& b) { return a.first < b.first; });
   for (auto& item : items) rows_.push_back(std::move(item.second));
   selected_ = std::clamp(selected_, 0, std::max(0, static_cast<int>(rows_.size()) - 1));
@@ -320,7 +354,9 @@ void Browser::OpenRow(int index) {
   const Row row = rows_[index];
   if (row.action == A::None) return;
   if (!row.url.empty()) {
-    if (WebUrl(row.url)) Add({row.url, row.label, false, Workspace()}, true);
+    if (WebUrl(row.url)) {
+      Add({row.url, row.label, false, Workspace()}, true);
+    }
     return;
   }
   if (panel_ == P::Commands) SetPanel(P::None);
@@ -347,11 +383,6 @@ void CopyLink(HWND owner, const Text& value) {
 }
 }  // namespace
 
-void Browser::SettingsChanged() {
-  if (panel_ == P::Settings || panel_ == P::Performance) BuildRows();
-  Layout();
-}
-
 void Browser::SelectAction(A action, int param) {
   if (shuttingDown_) return;
   auto t = Active();
@@ -360,10 +391,6 @@ void Browser::SelectAction(A action, int param) {
   auto web = t->web;
   auto host = web ? web->GetHost() : nullptr;
   const auto space = Workspace();
-  auto setting = [&](const Text& key, int val) {
-    if (!store_.SetSetting(key, std::to_wstring(val))) Notify(L"Could not save preference");
-    SettingsChanged();
-  };
   switch (action) {
     case A::NewTab:
       Add({{}, {}, false, space}, true);
@@ -385,10 +412,13 @@ void Browser::SelectAction(A action, int param) {
       break;
     case A::Pin:
       target->page.pinned = !target->page.pinned;
-      if (target->page.pinned) Resume(*target);
-      std::stable_partition(tabs_.begin(), tabs_.end(), [](const auto& x) { return x->page.pinned; });
+      if (target->page.pinned) {
+        target->page.group.clear();
+        Resume(*target);
+      }
+      OrderPins();
       PositionTabs();
-      if (split_) Layout();
+      Layout();
       SaveSoon();
       Redraw();
       break;
@@ -408,48 +438,65 @@ void Browser::SelectAction(A action, int param) {
       break;
     case A::SendToSpace:
       if (param >= 0 && param <= kLastWorkspace) {
-        t->page.workspace = param;
+        MoveToWorkspace(*t, param);
         split_ = 0;
         Activate(t->id);
       }
       break;
     case A::ToggleSidebar:
+      if (horizontal_)
+        Change(Pref::Horizontal, 0);
+      else if (strip_.narrow) {
+        // An automatic collapse at small widths never overwrites the wide-window choice.
+        strip_.expandNarrow = strip_.compact;
+        Layout();
+        PositionTabs();
+      } else
+        Change(Pref::Collapsed, !prefs_.Get(Pref::Collapsed));
+      break;
     case A::SwitchLayout:
-      horizontal_ = !horizontal_;
-      setting(L"horizontal", horizontal_);
-      PositionTabs();
+      Change(Pref::Horizontal, !horizontal_);
       break;
-    case A::Home:
-      Add({{}, {}, false, space}, true);
+    case A::ShowFavorites:
+      Change(Pref::FavoritesBar, toolbar_.favorites ? 0 : 1);
       break;
-    case A::ToggleTheme:
-      dark_ = !dark_;
-      ResizeFonts();
-      setting(L"dark", dark_);
+    case A::FavoriteLink:
+      if (param >= 0 && param < static_cast<int>(favorites_.size())) Navigate(favorites_[param].url);
       break;
-    case A::ToggleArtwork:
-      artwork_ = !artwork_;
-      setting(L"artwork", artwork_);
+    case A::ToggleGroup: {
+      const auto key = std::make_pair(target->page.workspace, target->page.group);
+      if (!strip_.folded.erase(key)) strip_.folded.insert(key);
+      LayoutStrip();
+      Redraw();
       break;
-    case A::ToggleRestore:
-      restoring_ = !restoring_;
-      setting(L"restore", restoring_);
-      Save();
+    }
+    case A::NameGroup:
+      NameGroup(target->id);
       break;
+    case A::Ungroup:
+      GroupTab(target->id, L"");
+      break;
+    case A::MoveEarlier:
+    case A::MoveLater: {
+      const int delta = action == A::MoveEarlier ? -1 : 1;
+      for (int i = Index(target->id) + delta; i >= 0 && i < static_cast<int>(tabs_.size()); i += delta) {
+        if (tabs_[i]->page.workspace != target->page.workspace) continue;
+        MoveTab(target->id, tabs_[i]->id, delta > 0);
+        break;
+      }
+      break;
+    }
+    case A::Home: {
+      const auto& url = prefs_.TextFor(Pref::HomeUrl);
+      if (url.empty())
+        Add({{}, {}, false, space}, true);
+      else
+        Navigate(url);
+      break;
+    }
     case A::ToggleBlock:
-      shield->enabled = !shield->enabled;
-      setting(L"shield", shield->enabled);
-      Notify(shield->enabled ? L"Tracker filter on" : L"Tracker filter off");
-      break;
-    case A::ToggleSleep:
-      sleepMode_ = (sleepMode_ + 1) % 3;
-      if (!sleepMode_)
-        for (auto& x : tabs_) Resume(*x);
-      setting(L"sleep", sleepMode_);
-      break;
-    case A::CycleEngine:
-      engine_ = (engine_ + 1) % 3;
-      setting(L"engine", engine_);
+      if (Change(Pref::Shield, !shield->enabled))
+        Notify(shield->enabled ? L"Tracker filter on" : L"Tracker filter off");
       break;
     case A::Sleep:
       for (auto& x : tabs_) Freeze(*x);
@@ -457,9 +504,11 @@ void Browser::SelectAction(A action, int param) {
       break;
     case A::WakeAll:
       for (auto& x : tabs_) Resume(*x);
-      SettingsChanged();
+      BuildRows();
+      Redraw();
       break;
     case A::Address:
+      if (panel_ != P::None) SetPanel(P::None);
       EditAddress(true);
       break;
     case A::SiteInfo: {
@@ -484,28 +533,7 @@ void Browser::SelectAction(A action, int param) {
       if (param >= 0 && param < static_cast<int>(quick_.size())) Navigate(quick_[param].url);
       break;
     case A::EditQuickLink:
-      if (param >= 0 && param < static_cast<int>(quick_.size())) {
-        auto list = CreatePopupMenu();
-        AppendMenuW(list, MF_STRING, 1, L"Restore default shortcut");
-        for (size_t i = 0; i < std::min<size_t>(favorites_.size(), 15); ++i)
-          AppendMenuW(list, MF_STRING, i + 2, favorites_[i].title.substr(0, 52).c_str());
-        POINT point;
-        GetCursorPos(&point);
-        int choice =
-            TrackPopupMenu(list, TPM_RETURNCMD | TPM_RIGHTBUTTON, point.x, point.y, 0, window_, nullptr);
-        DestroyMenu(list);
-        if (choice > 0) {
-          auto key = L"quick" + std::to_wstring(param);
-          const auto url = choice == 1 ? L"" : favorites_.at(choice - 2).url;
-          if (store_.SetSetting(key, url)) {
-            if (!url.empty())
-              quick_[param] = {url, Host(url)};
-            else
-              Notify(L"Default shortcut will return at next launch");
-            Redraw();
-          }
-        }
-      }
+      if (param >= 0 && param < static_cast<int>(quick_.size())) EditPreference(QuickPref(param));
       break;
     case A::Bookmark:
       Bookmark();
@@ -527,6 +555,20 @@ void Browser::SelectAction(A action, int param) {
       break;
     case A::Settings:
       SetPanel(P::Settings);
+      if (panel_ == P::Settings && param > 0 && param < static_cast<int>(Group::Count))
+        SettingsSection(static_cast<Group>(param));
+      break;
+    case A::SetSection:
+      SettingsSection(static_cast<Group>(param));
+      break;
+    case A::SetPreference:
+      SelectSetting(static_cast<Pref>(param));
+      break;
+    case A::SelectTheme:
+      Change(Pref::Theme, param);
+      break;
+    case A::SelectAccent:
+      Change(Pref::Accent, param);
       break;
     case A::Commands:
       SetPanel(P::Commands);
@@ -562,15 +604,6 @@ void Browser::SelectAction(A action, int param) {
           BuildRows();
         } else
           Notify(L"Could not clear history");
-      }
-      break;
-    case A::ClearData:
-      if (MessageBoxW(window_,
-                      L"Clear cookies and HTTP cache? This may sign you out. Site storage will remain.",
-                      L"Clear cookies and cache", MB_YESNO | MB_DEFBUTTON2) == IDYES) {
-        CefCookieManager::GetGlobalManager(nullptr)->DeleteCookies("", "", nullptr);
-        CefRequestContext::GetGlobalContext()->ClearHttpCache(nullptr);
-        Notify(L"Cookie and cache cleanup requested");
       }
       break;
     case A::CancelDownload:
@@ -622,7 +655,11 @@ void Browser::SelectAction(A action, int param) {
     case A::ZoomOut:
     case A::ZoomReset:
       if (host) {
-        auto level = action == A::ZoomReset ? 0.0 : host->GetZoomLevel() + (action == A::ZoomIn ? 0.5 : -0.5);
+        if (action == A::ZoomReset) {
+          ResetPageZoom(*t);
+          break;
+        }
+        auto level = host->GetZoomLevel() + (action == A::ZoomIn ? 0.5 : -0.5);
         level = std::clamp(level, -5.0, 7.0);
         host->SetZoomLevel(level);
         Notify(L"Zoom " + std::to_wstring(std::lround(100 * std::pow(1.2, level))) + L"%");
@@ -675,12 +712,6 @@ void Browser::SelectAction(A action, int param) {
     case A::WorkMenu:
     case A::MoreTabs:
       Menu(action, param);
-      break;
-    case A::ScrollDown:
-      Scroll(1);
-      break;
-    case A::ScrollUp:
-      Scroll(-1);
       break;
     case A::Minimize:
       ShowWindow(window_, SW_MINIMIZE);
