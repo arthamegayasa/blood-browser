@@ -43,6 +43,14 @@ class Packaging(unittest.TestCase):
         self.app = Path(scratch.name) / "Blood"
         (self.app / "locales").mkdir(parents=True)
 
+    def test_application_binaries_do_not_contain_the_build_directory(self):
+        for name in ("Blood.exe", "Blood.dll", "pulse.dll"):
+            data = (ROOT / "dist" / "Blood" / name).read_bytes()
+            for path in (str(ROOT), ROOT.as_posix()):
+                for encoding in ("utf-8", "utf-16le"):
+                    with self.subTest(file=name, encoding=encoding):
+                        self.assertEqual(data.count(path.encode(encoding)), 0)
+
     def test_logo_version_and_bootstrap_data(self):
         source = ROOT / ".scratch/cef/Release/bootstrap.exe"
         target = self.app / "Blood.exe"

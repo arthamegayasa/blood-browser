@@ -9,7 +9,9 @@ import shutil
 from branding import brand
 from toolchain import APP, BLOOD, CEF, LLVM, OUT, ROOT, WORK, configure, run
 
+# Keep CEF's __FILE__ diagnostics useful without embedding the checkout path.
 FLAGS = ["/nologo", "/std:c++20", "/MT", "/utf-8", "/c", "/EHsc", "/O2",
+         "/Brepro", f"/clang:-ffile-prefix-map={ROOT}=.",
          "/DNDEBUG", "/DCEF_API_VERSION=15600", "/DCEF_USE_BOOTSTRAP", "/DNOMINMAX",
          "/DUNICODE", "/D_UNICODE", "/DWIN32_LEAN_AND_MEAN", "/D_WIN32_WINNT=0x0A00",
          "/D_CRT_SECURE_NO_WARNINGS", "/D_ENABLE_EXTENDED_ALIGNED_STORAGE", f"/I{CEF}"]
@@ -25,9 +27,12 @@ def wrapper():
     if not sources:
         raise RuntimeError("Run python scripts/toolchain.py first.")
 
+    configuration = max(path.stat().st_mtime_ns for path in
+                        (Path(__file__), CEF / "include/cef_version.h"))
+
     def compile_one(file):
         obj = cache / (str(file.relative_to(src)).replace("\\", "_") + ".obj")
-        if not obj.exists() or obj.stat().st_mtime < max(file.stat().st_mtime, (CEF / "include/cef_version.h").stat().st_mtime):
+        if not obj.exists() or obj.stat().st_mtime_ns < max(file.stat().st_mtime_ns, configuration):
             run(LLVM / "clang-cl.exe", *FLAGS, "/DWRAPPING_CEF_SHARED", "-Wno-undefined-var-template", f"/Fo{obj}", file)
         return obj
 
