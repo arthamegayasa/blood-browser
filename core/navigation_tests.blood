@@ -1,0 +1,55 @@
+test "addresses prefer HTTPS, preserve explicit schemes and handle local development" {
+    assert resolve("  example.org/Guide?a=1#p  ", 0) == "https://example.org/Guide?a=1#p"
+    assert resolve("HTTP://example.org", 0) == "HTTP://example.org"
+    assert resolve("localhost:3000/app", 0) == "http://localhost:3000/app"
+    assert resolve("127.0.0.1:8888", 0) == "http://127.0.0.1:8888"
+    assert resolve("[::1]:8080", 0) == "http://[::1]:8080"
+    assert resolve("example.com:8443", 0) == "https://example.com:8443"
+    assert resolve("another search", 0) == "https://duckduckgo.com/?q=another%20search"
+}
+
+test "unsafe schemes, embedded credentials and control characters stay local" {
+    assert resolve("javascript:alert(1)", 0) == ""
+    assert resolve("data:text/html,test", 0) == ""
+    assert resolve("file:///C:/Documents", 0) == ""
+    assert resolve("javascript:alert( 1 )", 0) == ""
+    assert resolve("https://secret:pass@example.org", 0) == ""
+    assert resolve("https://example.org\nbad", 0) == ""
+    assert resolve("example.org:443@other.org", 0) == ""
+}
+
+test "search shortcuts escape the query without letting it set extra parameters" {
+    assert resolve("!p stroke & TIA", 1) == "https://pubmed.ncbi.nlm.nih.gov/?term=stroke%20%26%20TIA"
+    assert resolve("!s sleep", 0) == "https://scholar.google.com/scholar?q=sleep"
+    assert resolve("!g a+b", 0) == "https://www.google.com/search?q=a%2Bb"
+    assert resolve("!w café", 0) == "https://en.wikipedia.org/wiki/Special:Search?search=caf%C3%A9"
+    assert resolve("?site.org", 1) == "https://www.google.com/search?q=site.org"
+}
+
+test "local search orders exact matches before prefixes and substrings" {
+    assert match_rank("news", "News", "example.org") == 1
+    assert match_rank("news", "News today", "test.com") == 2
+    assert match_rank("news", "The news today", "test.com") == 3
+    assert match_rank("news", "Today", "example.org/news") == 4
+    assert match_rank("paper", "Books", "test.com") == 0
+    assert match_rank("", "Books", "test.com") == 5
+}
+
+test "queries and fragments are separate from URL credentials" {
+    assert resolve("https://example.com?q=user@test.org", 0) == "https://example.com?q=user@test.org"
+    assert resolve("example.com#user@test.org", 0) == "https://example.com#user@test.org"
+    assert resolve("http://user@test.org?next=http://x", 0) == ""
+    assert resolve("https://?test=bad", 0) == ""
+    assert resolve("localhost?x=3", 0) == "http://localhost?x=3"
+}
+
+test "common search operators and explicit publication identifiers" {
+    assert resolve("site:example.org paper", 0) == "https://duckduckgo.com/?q=site%3Aexample.org%20paper"
+    assert resolve("filetype:pdf guide", 1) == "https://www.google.com/search?q=filetype%3Apdf%20guide"
+    assert resolve("PMID:1234567", 0) == "https://pubmed.ncbi.nlm.nih.gov/1234567/"
+    assert resolve("pmid:12?q=other", 0) == ""
+    assert resolve("doi:10.1234/Journal.A", 1) == "https://doi.org/10.1234/Journal.A"
+    assert resolve("doi:../../x", 0) == ""
+    assert resolve("doi:10.1234/abc#route", 0) == ""
+    assert resolve("file:secret.pdf", 1) == ""
+}

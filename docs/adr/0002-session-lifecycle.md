@@ -1,0 +1,20 @@
+# 2. Restore metadata first and retain live page state
+
+Accepted 2026-12-27
+
+## Decision
+
+Record a bounded session in SQLite using a transaction and a write-ahead log. Debounce saves for 250 ms and flush on normal exit. Keep the previous commit if a write fails. Preserve a saved session when a later invocation supplies new URLs, subject to the 500-tab ceiling.
+
+Select the saved active tab at launch and fetch only that document. Explicitly supplied URLs are all loaded, in batches, with priority for the first view. A single blank renderer can serve the next deferred tab under normal memory conditions. It never needs the destination URL before user activation. Distinct sites can use distinct renderer processes even after Chromium passes the process budget.
+
+Use the Chromium Page Lifecycle API to freeze eligible hidden documents after checking their media state. Resume them without a reload. Keep pinned tabs, visible panes, active HTML media, captures, downloads, frames with uncertain playback state and pending navigations awake. A failed check must not freeze a page.
+
+## Evidence and tradeoffs
+
+- A restored session is lighter because most of its pages have not made requests yet. Compare fresh launches separately and measure the full first pass through restored tabs.
+- Freezing can save CPU while retaining page memory. Reloading pages might save more RAM but could lose form state or interrupt work. Session restore alone cannot recover an unsaved form after a process crash.
+- Closing the window honors the browser's before-unload prompt. When a later page vetoes closure, already closed tabs become deferred tabs. Site scripts that never request a prompt cannot be relied on to protect unfinished edits.
+- The native widget's visibility flag alone did not reliably hide documents. The shell minimizes the inner Alloy widget while retaining its layout bounds. Recheck page visibility, freeze and resume whenever the CEF version changes.
+
+See [browser terminology](../../GLOSSARY.md) and the [benchmark protocol](../../benchmarks/README.md).

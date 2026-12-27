@@ -1,0 +1,145 @@
+priv fn escape_query(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let hex = "0123456789ABCDEF"
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if std.text.is_ascii_alnum(b) || b == '-' || b == '_' || b == '.' || b == '~' {
+            out.push_byte(b)
+        } else {
+            out.push_byte('%')
+            out.push_byte(hex.byte(b.to_u64() / 16))
+            out.push_byte(hex.byte(b.to_u64() % 16))
+        }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn search(input: str, engine: u32) -> str {
+    let s = input.trim()
+    if s.is_empty() { return "" }
+    let base = match engine {
+        1 => "https://www.google.com/search?q=",
+        2 => "https://www.bing.com/search?q=",
+        3 => "https://pubmed.ncbi.nlm.nih.gov/?term=",
+        4 => "https://scholar.google.com/scholar?q=",
+        5 => "https://en.wikipedia.org/wiki/Special:Search?search=",
+        _ => "https://duckduckgo.com/?q=",
+    }
+    let query = escape_query(s)
+    "$base$query"
+}
+
+priv fn authority_end(s: str, start: u64) -> u64 {
+    for i in start..s.len() {
+        let b = s.byte(i)
+        if b == '/' || b == '?' || b == '#' { return i }
+    }
+    s.len()
+}
+
+priv fn decimal_id(s: str) -> bool {
+    if s.is_empty() { return false }
+    for i in 0..s.len() {
+        if s.byte(i) < '0' || s.byte(i) > '9' { return false }
+    }
+    true
+}
+
+priv fn publication(doi: str) -> str {
+    if !doi.starts_with("10.") { return "" }
+    let slash = doi.find("/") ?? doi.len()
+    if slash < 7 || slash > 12 || slash + 1 >= doi.len() { return "" }
+    if !decimal_id(doi[3..slash]) { return "" }
+    let suffix = doi[(slash + 1)..doi.len()]
+    if suffix == "." || suffix == ".." || suffix.contains("?") || suffix.contains("#") || suffix.contains(" ") { return "" }
+    let prefix = doi[0..slash]
+    let code = escape_query(suffix)
+    "https://doi.org/$prefix/$code"
+}
+
+priv fn resolve(input: str, engine: u32) -> str {
+    let s = input.trim()
+    if s.is_empty() || s.len() > 8192 { return "" }
+    let lower = std.text.ascii_lower_str(s)
+    for i in 0..s.len() {
+        if s.byte(i) < 32 || s.byte(i) == 127 { return "" }
+    }
+    if s.starts_with("?") { return search(s[1..s.len()], engine) }
+    if lower.starts_with("pmid:") {
+        let id = s[5..s.len()].trim()
+        if id.len() > 10 || !decimal_id(id) { return "" }
+        return "https://pubmed.ncbi.nlm.nih.gov/$id/"
+    }
+    if lower.starts_with("doi:") { return publication(s[4..s.len()].trim()) }
+    for operator in ["site:", "filetype:", "inurl:", "intitle:", "author:"] {
+        if lower.starts_with(operator) { return search(s, engine) }
+    }
+    if s.starts_with("!") && s.len() >= 3 && s.byte(2) == ' ' {
+        let target: u32 = match lower.byte(1) {
+            'g' => 1,
+            'b' => 2,
+            'p' => 3,
+            's' => 4,
+            'w' => 5,
+            'd' => 0,
+            _ => engine,
+        }
+        return search(s[3..s.len()], target)
+    }
+    if lower.starts_with("https://") || lower.starts_with("http://") {
+        let start: u64 = if lower.starts_with("https://") { 8 } else { 7 }
+        let end = authority_end(lower, start)
+        if end == start || lower[start..end].contains("@") || lower.contains("\\") { return "" }
+        return s
+    }
+    let colon = lower.find(":") ?? lower.len()
+    let first_word = lower.find(" ") ?? lower.len()
+    if colon < first_word && !lower[0..colon].contains(".") &&
+        !lower.starts_with("localhost:") && !lower.starts_with("[::1]") {
+        return ""
+    }
+    if !s.contains(" ") {
+        let end = authority_end(lower, 0)
+        let authority = lower[0..end]
+        if authority.contains("@") || authority.contains("\\") { return "" }
+        let cut = authority.find(":") ?? authority.len()
+        let host = authority[0..cut]
+        if host == "localhost" || host == "127.0.0.1" || authority.starts_with("[::1]") {
+            return "http://$s"
+        }
+        if host.contains(".") { return "https://$s" }
+        if cut < authority.len() { return "" }
+    }
+    search(s, engine)
+}
+
+@export("bb_resolve")
+pub fn address(input: [u8], engine: u32, mut output: [u8]) -> u64 {
+    if input.len() > 8192 { return 0 }
+    let text = std.text.from_utf8_slice(input) ?? ""
+    let url = resolve(text, engine)
+    if url.len() > output.len() { return 0 }
+    for i in 0..url.len() {
+        output[i] = url.byte(i)
+    }
+    url.len()
+}
+
+priv fn match_rank(needle: str, title: str, url: str) -> u32 {
+    if needle.is_empty() { return 5 }
+    let term = std.text.lower(needle)
+    let name = std.text.lower(title)
+    if name == term { return 1 }
+    if name.starts_with(term) { return 2 }
+    if name.contains(term) { return 3 }
+    if std.text.lower(url).contains(term) { return 4 }
+    0
+}
+
+@export("bb_rank")
+pub fn rank(needle: [u8], title: [u8], url: [u8]) -> u32 {
+    let query = std.text.from_utf8_slice(needle) ?? ""
+    let label = std.text.from_utf8_slice(title) ?? ""
+    let href = std.text.from_utf8_slice(url) ?? ""
+    match_rank(query, label, href)
+}
