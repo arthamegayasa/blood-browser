@@ -17,6 +17,12 @@ Blood is a Windows browser with vertical tabs, named workspaces and a native int
 
 ![Settings with theme previews, six accents, vertical tab position and toolbar options](docs/images/settings.png)
 
+## Performance on Windows
+
+In six trials with 100 local pages from one site, Blood showed the first page in a median of 572 ms, Chrome in 2,005 ms and Edge in 2,259 ms. Once all pages had loaded, Blood used about half the private RAM of either browser. Chrome initialized the full set 55 ms sooner than Blood. Both peers scored higher on Speedometer 3.1.
+
+The [full Windows results](docs/performance.md) cover fresh launches, session recovery, tab changes, article navigation and the tradeoff between loading a workspace on demand and [loading it all at once](docs/performance.md#should-i-load-waiting-tabs). These results describe one computer and synthetic workloads.
+
 ## Build and run
 
 The repository contains source and build scripts. If you already have a locally built portable ZIP, extract the whole folder and run `Blood\Blood.exe`. Keep the DLLs, resources and `locales` folder together.
